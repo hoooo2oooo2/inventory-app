@@ -591,7 +591,6 @@ td{padding:6px 9px;color:var(--tx);vertical-align:middle;white-space:nowrap;}
     <button class="btn" id="uploadTopBtn">엑셀 업로드</button>
     <button class="btn btn-pr" id="addTopBtn" style="display:none;">+ 추가</button>
     <button class="btn btn-sm" onclick="openTelegramSettings()" title="텔레그램 발주 알림 설정" id="tgBtn">📱</button>
-    <button class="btn btn-da btn-sm" id="clearAllBtn" onclick="confirmClearAll()" title="예시 데이터 초기화">🗑 초기화</button>
     <span id="viewBadge" style="display:none;font-size:10px;color:#F59E0B;border:1px solid #F59E0B66;border-radius:5px;padding:2px 6px;white-space:nowrap;">열람전용</span>
     <span id="whoami" onclick="openMyPage()" title="마이페이지" style="font-size:11px;color:var(--tx2);padding:3px 8px;white-space:nowrap;cursor:pointer;border-radius:6px;border:1px solid var(--bd);"></span>
     <button class="btn btn-sm" onclick="logout()" title="로그아웃">로그아웃</button>
@@ -625,20 +624,25 @@ td{padding:6px 9px;color:var(--tx);vertical-align:middle;white-space:nowrap;}
 <!-- NAV -->
 <!-- 부서 탭 -->
 <div class="nav" id="deptNav" style="border-bottom:none;padding-bottom:0;"></div>
-<!-- 즐겨찾기 바 -->
-<div class="nav" id="favNav" style="display:none;background:var(--bg2);border-bottom:0.5px solid var(--bd);"></div>
 <!-- 부서별 메뉴 -->
 <nav class="nav" id="mainMenuNav">
-  <div class="ni active" id="nav-inv" onclick="goMenu('inv')">재고관리 <span class="navstar" onclick="toggleFav('inv',event)">★</span></div>
-  <div class="ni" id="nav-sales" onclick="goMenu('sales')">판매분석 <span class="navstar" onclick="toggleFav('sales',event)">★</span></div>
-  <div class="ni" id="nav-order" onclick="goMenu('order')">발주관리 <span class="nbadge" id="orderBadge">0</span><span class="pulse-wrap" id="navPulse" style="display:none;"><span class="pdot"></span><span class="pring"></span><span class="pring pring2"></span></span> <span class="navstar" onclick="toggleFav('order',event)">★</span></div>
-  <div class="ni" id="nav-rg" onclick="goMenu('rg')">로켓그로스 <span class="navstar" onclick="toggleFav('rg',event)">★</span></div>
-  <div class="ni" id="nav-hist" onclick="goMenu('hist')">변동이력 <span class="navstar" onclick="toggleFav('hist',event)">★</span></div>
+  <div class="ni active" id="nav-inv" onclick="goMenu('inv')">재고관리</div>
+  <div class="ni" id="nav-sales" onclick="goMenu('sales')">판매분석</div>
+  <div class="ni" id="nav-order" onclick="goMenu('order')">발주관리 <span class="nbadge" id="orderBadge">0</span><span class="pulse-wrap" id="navPulse" style="display:none;"><span class="pdot"></span><span class="pring"></span><span class="pring pring2"></span></span></div>
+  <div class="ni" id="nav-rg" onclick="goMenu('rg')">로켓그로스</div>
+  <div class="ni" id="nav-hist" onclick="goMenu('hist')">변동이력</div>
   <div class="ni" id="nav-report" onclick="goPage('report')" style="display:none;">📋 보고</div>
-  <div class="ni" id="nav-revenue" onclick="goMenu('revenue')">💰 매출관리 <span class="navstar" onclick="toggleFav('revenue',event)">★</span></div>
-  <div class="ni" id="nav-price" onclick="goMenu('price')">🧮 단가계산기 <span class="navstar" onclick="toggleFav('price',event)">★</span></div>
-  <div class="ni" id="nav-quote" onclick="goMenu('quote')">📄 견적서 <span class="navstar" onclick="toggleFav('quote',event)">★</span></div>
+  <div class="ni" id="nav-revenue" onclick="goMenu('revenue')">💰 매출관리</div>
+  <div class="ni" id="nav-price" onclick="goMenu('price')">🧮 단가계산기</div>
+  <div class="ni" id="nav-quote" onclick="goMenu('quote')">📄 견적서</div>
+  <div class="ni" id="nav-calendar" onclick="goMenu('calendar')" style="display:none;">📅 캘린더</div>
 </nav>
+
+<!-- ═══ 캘린더 (디자인팀) ═══ -->
+<div class="page" id="page-calendar">
+  <iframe id="calPageFrame" src="" title="업무 캘린더"
+    style="width:100%;border:none;height:calc(100vh - 110px);min-height:560px;display:block;"></iframe>
+</div>
 
 <!-- ═══ 재고관리 ═══ -->
 <div class="page active" id="page-inv">
@@ -1765,17 +1769,6 @@ td{padding:6px 9px;color:var(--tx);vertical-align:middle;white-space:nowrap;}
   </div>
 </div>
 
-<!-- CALENDAR FAB & PANEL -->
-<button class="cal-fab" id="calFab" onclick="openCalPanel()" title="업무 캘린더">📅</button>
-<div class="cal-overlay" id="calOverlay" onclick="closeCalPanel()"></div>
-<div class="cal-panel" id="calPanel">
-  <div class="cal-panel-hd">
-    <div class="cal-panel-title">📅 업무 캘린더 <span style="font-size:11px;font-weight:400;color:#8B95A1;">재고 일정 자동 연동</span></div>
-    <button class="cal-panel-close" onclick="closeCalPanel()">✕</button>
-  </div>
-  <iframe id="calIframe" src="" title="업무 캘린더"></iframe>
-</div>
-
 <!-- GROQ AI CHAT -->
 <button class="chat-fab" id="chatFab" onclick="toggleChat()" title="AI 재고 어시스턴트">💬</button>
 <div class="chat-win" id="chatWin">
@@ -2089,7 +2082,11 @@ const _appUsersLoaded = loadAppUsers();   // 페이지 로드 즉시 계정목�
 function _findUser(id,pw){
   if(id===MASTER_ACCOUNT.username && pw===MASTER_ACCOUNT.password) return { ...MASTER_ACCOUNT };
   const a = APP_USERS.find(u=>u.username===id && u.password===pw);
-  if(a) return { username:a.username, name:a.name||a.username, role:'staff', perms:a.perms||{} };
+  if(a){
+    // 직원4 = 대표(마스터계정) — 마스터와 동일한 권한, 모든 메뉴 활성화
+    const isRep = (a.name||'').includes('직원4') || (a.username||'').includes('직원4');
+    return { username:a.username, name:a.name||a.username, role: isRep?'master':'staff', perms:a.perms||{} };
+  }
   return null;
 }
 function _getSession_legacyNoop(){}
@@ -2148,7 +2145,7 @@ function logout(){
 const MENUS = [
   {id:'inv',label:'재고관리'}, {id:'sales',label:'판매분석'}, {id:'order',label:'발주관리'},
   {id:'rg',label:'로켓그로스'}, {id:'hist',label:'변동이력'}, {id:'revenue',label:'매출관리'},
-  {id:'price',label:'단가계산기'}, {id:'quote',label:'견적서'}
+  {id:'price',label:'단가계산기'}, {id:'quote',label:'견적서'}, {id:'calendar',label:'📅 캘린더'}
 ];
 // 매출관리 하위탭 — 각각 개별 권한 부여 가능
 const REV_SUBS = [
@@ -2161,7 +2158,7 @@ const _PERM_RANK = { none:0, view:1, edit:2 };
 // 부서(상단 탭) → 하위 메뉴
 const DEPTS = [
   { id:'cx',     label:'CX팀',     menus:['inv','sales','order','rg','price','quote'] },
-  { id:'design', label:'디자인팀',  menus:[] },
+  { id:'design', label:'디자인팀',  menus:['calendar'] },
   { id:'ops',    label:'운영관리',   menus:['revenue','hist','sales'] },
 ];
 let _activeDept = null;
@@ -2201,14 +2198,7 @@ function goMenu(menuId){
   if(!cur || !cur.menus.includes(menuId)){ const dd=_deptOfPage(menuId); if(dd) _activeDept=dd; }
   goPage(menuId);
 }
-function renderFavBar(){
-  const bar=document.getElementById('favNav'); if(!bar) return;
-  const favs=getFavs().filter(m=>_menuPerm(m)!=='none');
-  if(!favs.length){ bar.style.display='none'; bar.innerHTML=''; return; }
-  bar.style.display='';
-  bar.innerHTML = '<span style="font-size:11px;color:var(--tx2);align-self:center;margin-right:2px;">⭐ 즐겨찾기</span>'
-    + favs.map(m=>`<div class="ni ${currentPage===m?'active':''}" style="padding:5px 12px;" onclick="goMenu('${m}')">${_menuLabel(m)}</div>`).join('');
-}
+function renderFavBar(){ /* 즐겨찾기 기능 비활성화 */ }
 function updateNavVisibility(){
   const u=window.__CURRENT_USER; if(!u) return;
   // 마스터는 빈 부서(디자인팀)도 플레이스홀더로 노출
@@ -2225,16 +2215,14 @@ function updateNavVisibility(){
     const el=document.getElementById('nav-'+m.id); if(!el) return;
     el.style.display = (_menuPerm(m.id)!=='none' && deptMenus.includes(m.id)) ? '' : 'none';
     el.classList.toggle('active', currentPage===m.id);
-    const star=el.querySelector('.navstar');
-    if(star) star.style.color = getFavs().includes(m.id) ? '#F59E0B' : '#cbd2dc';
   });
-  renderFavBar();
 }
 
 // 권한 키 목록(계정 권한표용): 일반 메뉴 + 매출관리 하위탭
 function permKeyRows(){
   const rows = [];
   MENUS.forEach(m=>{
+    if(m.id==='calendar') return;   // 캘린더는 공용 메뉴 — 권한표에서 제외
     if(m.id==='revenue'){
       rows.push({ header:'매출관리' });
       REV_SUBS.forEach(s=> rows.push({ key:'revenue.'+s.id, label:'└ '+s.label }));
@@ -2249,6 +2237,7 @@ function permKeyRows(){
 function _permOf(key){
   const u = window.__CURRENT_USER;
   if(!u) return 'none';
+  if(key==='calendar') return 'edit';   // 캘린더는 공용 메뉴 — 전 직원 접근 가능
   if(u.role==='master') return 'edit';
   return (u.perms && u.perms[key]) || 'none';
 }
@@ -2758,10 +2747,11 @@ function goPage(p){
   // 권한 없는 메뉴 접근 차단
   if(window.__CURRENT_USER && _menuPerm(p)==='none'){ toast('접근 권한이 없는 메뉴입니다.'); return; }
   currentPage=p;
-  ['inv','sales','order','rg','hist','report','revenue','price','quote'].forEach(x=>{
+  ['inv','sales','order','rg','hist','report','revenue','price','quote','calendar'].forEach(x=>{
     document.getElementById('nav-'+x)?.classList.toggle('active',x===p);
     document.getElementById('page-'+x)?.classList.toggle('active',x===p);
   });
+  if(p==='calendar') loadCalPage();
   document.getElementById('addTopBtn').style.display=p==='inv'?'':'none';
   document.getElementById('addTopBtn').onclick=()=>openAddProd();
   document.getElementById('uploadTopBtn').onclick=()=>openUpload(p);
@@ -2782,9 +2772,11 @@ function goPage(p){
   if(p==='quote'){ qtInit(); qtLoadSavedCloud(); }
   // 매출관리/단가계산기/견적서 탭에서는 사이렌 버튼 숨김 (다른 탭에서는 updateFloat로 자동 복원)
   const fw=document.getElementById('floatWrap');
-  if(fw) fw.style.visibility = (p==='revenue'||p==='price'||p==='quote') ? 'hidden' : '';
+  if(fw) fw.style.visibility = (p==='revenue'||p==='price'||p==='quote'||p==='calendar') ? 'hidden' : '';
   if(window.__CURRENT_USER) updateNavVisibility();
   _applyWriteLockUI();
+  // 캘린더 페이지에서는 상단 엑셀 업로드 버튼 숨김 (해당 없음) — _applyWriteLockUI 이후 적용
+  if(p==='calendar'){ const upBtn=document.getElementById('uploadTopBtn'); if(upBtn) upBtn.style.display='none'; }
 }
 
 // ══════════════════════════════════════════════
@@ -8221,28 +8213,18 @@ function _appendChatMsg(role, text, save = true) {
 // ══════════════════════════════════════════════
 let _calLoaded = false;
 
-function openCalPanel() {
-  const panel = document.getElementById('calPanel');
-  const overlay = document.getElementById('calOverlay');
-  const iframe = document.getElementById('calIframe');
-  // 첫 오픈 시 iframe src 설정
-  if (!_calLoaded) {
-    iframe.src = 'calendar.html?v=20260611b';
-    _calLoaded = true;
-    // 기존에 주입됐던 재고 이벤트 제거 (연동 해제)
-    iframe.onload = () => {
-      setTimeout(() => {
-        try { if(iframe.contentWindow.__addInventoryEvents) iframe.contentWindow.__addInventoryEvents([]); } catch(e) {}
-      }, 400);
-    };
-  }
-  panel.classList.add('open');
-  overlay.classList.add('open');
-}
-
-function closeCalPanel() {
-  document.getElementById('calPanel').classList.remove('open');
-  document.getElementById('calOverlay').classList.remove('open');
+// 디자인팀 캘린더 메뉴 — 페이지 진입 시 iframe 1회 로드 (작성된 데이터 그대로 유지)
+function loadCalPage() {
+  const iframe = document.getElementById('calPageFrame');
+  if (!iframe || _calLoaded) return;
+  iframe.src = 'calendar.html?v=20260611b';
+  _calLoaded = true;
+  // 기존에 주입됐던 재고 이벤트 제거 (연동 해제)
+  iframe.onload = () => {
+    setTimeout(() => {
+      try { if(iframe.contentWindow.__addInventoryEvents) iframe.contentWindow.__addInventoryEvents([]); } catch(e) {}
+    }, 400);
+  };
 }
 
 function toggleChat() {
