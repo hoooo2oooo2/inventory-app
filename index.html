@@ -1935,6 +1935,15 @@ html.mob-native #pc-items-wrap{max-height:none!important;}
 .piv-badge.piv-gr-plain{background:transparent;color:var(--tx2);box-shadow:inset 0 0 0 1px var(--bd);font-weight:600;}
 .piv-badge.piv-gr-big{background:var(--orange-100);color:var(--orange-700);}
 .piv-gr-warn{color:var(--red-600);font-size:11px;margin-left:2px;cursor:help;}
+.piv-table thead th.piv-grth{cursor:pointer;user-select:none;}
+.piv-table thead th.piv-grth:hover,.piv-table thead th.piv-grth.on{color:var(--pr);}
+.piv-grchip{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--tx2);padding:3px 4px 3px 10px;border:1px solid var(--bd);border-radius:14px;}
+.piv-grchip button{border:none;background:var(--bg2);color:var(--tx2);border-radius:50%;width:18px;height:18px;cursor:pointer;line-height:1;font-size:11px;}
+.piv-grmenu{position:fixed;z-index:3500;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:4px;min-width:140px;display:flex;flex-direction:column;}
+.piv-grmenu button{display:flex;justify-content:space-between;align-items:center;gap:14px;background:none;border:none;color:var(--tx);padding:6px 10px;border-radius:7px;cursor:pointer;font-size:12px;text-align:left;}
+.piv-grmenu button:hover{background:var(--bg2);}
+.piv-grmenu button.on{background:var(--prl);}
+.piv-grmenu button>span:last-child{color:var(--tx2);font-size:11px;font-variant-numeric:tabular-nums;}
 /* 영수처리 구분: 세금계산서=연한 파랑, 현금영수증=보라 단색(흰 글자)로 한눈에 구분 */
 .piv-badge.piv-rc-tax{background:var(--blue-100);color:var(--blue-700);}
 .piv-badge.piv-rc-cash{background:var(--violet-600);color:#fff;}
@@ -5097,6 +5106,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
     <div class="piv-toolbar">
       <div class="cs-title">🧾 세금계산서 발행 <span class="cs-count" id="pivCount">0</span></div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <span id="pivGrChip"></span>
         <div class="piv-seg" id="pivFilterSeg"></div>
         <input class="cs-search" id="pivSearch" placeholder="상호·등록번호·담당자·품목 검색" autocomplete="off" oninput="pivSearchChanged()"/>
         <button class="cs-add-btn" id="pivAddBtn" onclick="pivOpenModal()">＋ 계산서 등록</button>
@@ -5111,7 +5121,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
           <col style="width:6.2%"><col style="width:4.2%"><col style="width:3.3%">
         </colgroup>
         <thead><tr>
-          <th>요청일자</th><th>담당자</th><th>등록번호</th><th>거래구분</th><th title="최근 12개월 거래 횟수·금액 기준 업체 등급 (마우스를 올리면 상세)">등급</th><th>상호</th><th>대표자명</th>
+          <th>요청일자</th><th>담당자</th><th>등록번호</th><th>거래구분</th><th class="piv-grth" id="pivGrTh" onclick="pivGradeMenu(event,'inv')" title="누적 거래 횟수·금액 기준 업체 등급 — 클릭하면 등급별로 모아볼 수 있습니다">등급▾</th><th>상호</th><th>대표자명</th>
           <th>사업장</th><th>업태</th><th>종목</th><th>이메일 ID</th><th>도메인</th><th>품목</th><th>금액</th><th>마진</th><th>마진율</th>
           <th>영수처리</th><th>발행일자</th><th>발급여부</th><th>입금여부</th><th>비고</th><th>관리</th>
         </tr></thead>
@@ -5126,6 +5136,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
     <div class="piv-toolbar">
       <div class="cs-title">🏢 업체등록 <span class="cs-count" id="pivCoCount">0</span></div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <span id="pivCoGrChip"></span>
         <input class="cs-search" id="pivCoSearch" placeholder="상호·등록번호·대표자 검색" autocomplete="off" oninput="pivCoSearchChanged()"/>
         <button class="cs-add-btn" id="pivCoAddBtn" onclick="pivCoOpenModal()">＋ 업체 등록</button>
       </div>
@@ -5133,7 +5144,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
     <div class="piv-table-scroll">
       <table class="piv-table">
         <thead><tr>
-          <th>종류</th><th>등록번호</th><th>상호명</th><th>대표자명</th><th>주소</th><th>업태</th><th>종목</th><th>이메일</th><th style="width:60px;">관리</th>
+          <th>종류</th><th>등록번호</th><th class="piv-grth" id="pivCoGrTh" onclick="pivGradeMenu(event,'co')" title="세금계산서 발행 내역의 누적 거래 횟수·금액 기준 업체 등급 — 클릭하면 등급별로 모아볼 수 있습니다" style="width:64px;">등급▾</th><th>상호명</th><th>대표자명</th><th>주소</th><th>업태</th><th>종목</th><th>이메일</th><th style="width:60px;">관리</th>
         </tr></thead>
         <tbody id="pivCoTbody"></tbody>
       </table>
@@ -40467,12 +40478,14 @@ function pivSwitchTab(t){
     document.getElementById('pivTab-'+x)?.classList.toggle('active', x===t);
   });
   if(t==='order') pbInit();
+  if(t==='company' && _pivCoLoaded) pivCoRender();   // 계산서가 새로 등록·수정됐을 수 있어 등급을 다시 계산
 }
 async function pivLoad(){
   const d = await cloudKvLoad(PIV_KEY);
   _pivRows = Array.isArray(d) ? d : [];
   _pivLoaded = true;
   pivRender();
+  if(_pivCoLoaded) pivCoRender();   // 업체등록 목록의 등급 칸도 발행 내역을 불러온 뒤 채움
   try{ homeRefreshSoon(); }catch(e){}   // 홈 화면 전화구매건 위젯 갱신
 }
 async function pivCoLoad(){
@@ -40561,7 +40574,15 @@ function _pivGradeNeed(g, name, rule){
 }
 function _pivGradeCell(r, gm){
   if(r.receiptType==='현금영수증' || r.issued==='발급취소') return '';
-  const g = gm && gm.get(_pivDigits(r.regNo)); if(!g) return '';
+  return _pivGradeBadge(gm && gm.get(_pivDigits(r.regNo)));
+}
+// 발행 목록 한 행의 등급 키(현금영수증·발급취소·계산서 없음이면 '')
+function _pivRowGradeCls(r, gm){
+  if(r.receiptType==='현금영수증' || r.issued==='발급취소') return '';
+  const g = gm && gm.get(_pivDigits(r.regNo)); return g ? g.cls : '';
+}
+function _pivGradeBadge(g){
+  if(!g) return '';
   const R = PIV_GRADE_RULES;
   const next = (g.cls==='new' || g.cls==='plain') ? _pivGradeNeed(g,'실버',R.silver)
     : g.cls==='silver' ? _pivGradeNeed(g,'골드',R.gold)
@@ -40573,6 +40594,49 @@ function _pivGradeCell(r, gm){
     + (next ? `\n${next}` : '');
   return `<span class="piv-badge piv-gr piv-gr-${g.cls}" title="${_esc(tip)}">${g.label}</span>`
     + (g.late ? `<span class="piv-gr-warn" title="${_esc('입금예정일이 지난 미입금 '+g.late+'건')}">⚠</span>` : '');
+}
+// ── 등급 헤더 필터 — 발행 목록('inv')·업체등록 목록('co') 각각 따로 기억. '' = 전체 ──
+let _pivGradeFilter = '', _pivCoGradeFilter = '';
+const PIV_GRADE_ORDER = ['vip','gold','big','silver','plain','new'];
+let _pivGrMenuBound = false;
+function pivGradeClose(){ document.getElementById('pivGrMenu')?.remove(); }
+function pivGradeMenu(ev, which){
+  ev.stopPropagation();
+  const old = document.getElementById('pivGrMenu');
+  if(old){ const same = old.dataset.w===which; old.remove(); if(same) return; }
+  if(!_pivGrMenuBound){
+    _pivGrMenuBound = true;
+    document.addEventListener('click', e=>{ if(!e.target.closest?.('#pivGrMenu')) pivGradeClose(); });
+    document.addEventListener('keydown', e=>{ if(e.key==='Escape') pivGradeClose(); });
+    window.addEventListener('resize', pivGradeClose);
+  }
+  const cur = which==='inv' ? _pivGradeFilter : _pivCoGradeFilter;
+  const cnt = {}; let total = 0;
+  try{
+    const gm = _pivBuildGrades(_pivRows);
+    if(which==='inv'){ total = _pivRows.length; _pivRows.forEach(r=>{ const c=_pivRowGradeCls(r,gm); if(c) cnt[c]=(cnt[c]||0)+1; }); }
+    else { total = _pivCoRows.length; _pivCoRows.forEach(r=>{ const g=gm.get(_pivDigits(r.regNo)); if(g) cnt[g.cls]=(cnt[g.cls]||0)+1; }); }
+  }catch(e){ console.warn('등급별 개수 계산 실패', e); }
+  const item = (k,label,n)=>`<button class="${cur===k?'on':''}" onclick="pivGradeSet('${which}','${k}')">${label}<span>${n}</span></button>`;
+  const m = document.createElement('div'); m.id = 'pivGrMenu'; m.className = 'piv-grmenu'; m.dataset.w = which;
+  m.innerHTML = item('','전체',total) + PIV_GRADE_ORDER.map(k=>item(k, `<span class="piv-badge piv-gr piv-gr-${k}">${PIV_GRADE_LABEL[k]}</span>`, cnt[k]||0)).join('');
+  document.body.appendChild(m);
+  const rc = ev.currentTarget.getBoundingClientRect();
+  m.style.top = (rc.bottom+4)+'px';
+  m.style.left = Math.max(4, Math.min(rc.left, window.innerWidth-m.offsetWidth-8))+'px';
+}
+function pivGradeSet(which, k){
+  pivGradeClose();
+  if(k && !PIV_GRADE_LABEL[k]) k = '';
+  if(which==='inv'){ _pivGradeFilter = k; _pivPage = 0; pivRender(); }
+  else { _pivCoGradeFilter = k; _pivCoPage = 0; pivCoRender(); }
+}
+// 등급 필터 상태 표시(헤더 강조 + 툴바 칩)
+function _pivGradeUi(which){
+  const k = which==='inv' ? _pivGradeFilter : _pivCoGradeFilter;
+  document.getElementById(which==='inv' ? 'pivGrTh' : 'pivCoGrTh')?.classList.toggle('on', !!k);
+  const chip = document.getElementById(which==='inv' ? 'pivGrChip' : 'pivCoGrChip'); if(!chip) return;
+  chip.innerHTML = k ? `<span class="piv-grchip">등급 <span class="piv-badge piv-gr piv-gr-${k}">${PIV_GRADE_LABEL[k]}</span>만 보기<button onclick="pivGradeSet('${which}','')" title="등급 필터 해제">✕</button></span>` : '';
 }
 let _pivPaidFilter = 'all';   // all | unpaid(입금여부 미입금) | overdue(입금예정일 경과)
 function pivSetPaidFilter(f){ _pivPaidFilter = f; _pivPage = 0; pivRender(); }
@@ -40586,7 +40650,10 @@ function pivRenderFilterSeg(){
 }
 function _pivFiltered(){
   const q = (document.getElementById('pivSearch')?.value || '').trim().toLowerCase();
+  let gm = null;
+  if(_pivGradeFilter){ try{ gm = _pivBuildGrades(_pivRows); }catch(e){ console.warn('업체 등급 계산 실패', e); } }
   return _pivRows.filter(r=>{
+    if(_pivGradeFilter && _pivRowGradeCls(r, gm)!==_pivGradeFilter) return false;
     if(_pivPaidFilter==='unpaid' && (r.paid==='입금완료' || r.issued==='발급취소')) return false;
     if(_pivPaidFilter==='overdue' && _pivOverdueDays(r)==null) return false;
     if(_pivPaidFilter==='request' && r.issued!=='발행요청') return false;
@@ -40606,7 +40673,7 @@ function pivRender(){
   const maxP = Math.max(1, Math.ceil(list.length/PIV_PAGE_SIZE));
   if(_pivPage > maxP-1) _pivPage = maxP-1;
   const cnt = document.getElementById('pivCount'); if(cnt) cnt.textContent = list.length;
-  pivRenderFilterSeg();
+  pivRenderFilterSeg(); _pivGradeUi('inv');
   const tb = document.getElementById('pivTbody'); if(!tb) return;
   const canEdit = _pivCanEdit();
   const page = list.slice(_pivPage*PIV_PAGE_SIZE, (_pivPage+1)*PIV_PAGE_SIZE);
@@ -41087,7 +41154,10 @@ function pivDelete(id){
 // ───────────────── 업체등록 ─────────────────
 function _pivCoFiltered(){
   const q = (document.getElementById('pivCoSearch')?.value || '').trim().toLowerCase();
+  let gm = null;
+  if(_pivCoGradeFilter){ try{ gm = _pivBuildGrades(_pivRows); }catch(e){ console.warn('업체 등급 계산 실패', e); } }
   return _pivCoRows.filter(r=>{
+    if(_pivCoGradeFilter){ const g = gm && gm.get(_pivDigits(r.regNo)); if(!g || g.cls!==_pivCoGradeFilter) return false; }
     if(!q) return true;
     return [r.company,r.regNo,r.ceo,r.kind].map(x=>String(x||'').toLowerCase()).join(' ').includes(q)
       || (_pivDigits(q) && _pivDigits(r.regNo).includes(_pivDigits(q)));
@@ -41104,18 +41174,22 @@ function pivCoRender(){
   const maxP = Math.max(1, Math.ceil(list.length/PIV_PAGE_SIZE));
   if(_pivCoPage > maxP-1) _pivCoPage = maxP-1;
   const cnt = document.getElementById('pivCoCount'); if(cnt) cnt.textContent = list.length;
+  _pivGradeUi('co');
   const tb = document.getElementById('pivCoTbody'); if(!tb) return;
   const canEdit = _pivCanEdit();
   const page = list.slice(_pivCoPage*PIV_PAGE_SIZE, (_pivCoPage+1)*PIV_PAGE_SIZE);
   if(!_pivCoLoaded){
-    tb.innerHTML = '<tr><td colspan="9" class="cs-empty">불러오는 중…</td></tr>';
+    tb.innerHTML = '<tr><td colspan="10" class="cs-empty">불러오는 중…</td></tr>';
   } else if(!page.length){
-    tb.innerHTML = `<tr><td colspan="9" class="cs-empty">${_pivCoRows.length ? '조건에 맞는 업체가 없습니다.' : '등록된 업체가 없습니다. 우측 상단 “＋ 업체 등록”으로 추가하세요.'}</td></tr>`;
+    tb.innerHTML = `<tr><td colspan="10" class="cs-empty">${_pivCoRows.length ? '조건에 맞는 업체가 없습니다.' : '등록된 업체가 없습니다. 우측 상단 “＋ 업체 등록”으로 추가하세요.'}</td></tr>`;
   } else {
     const ell = (v,w)=>`<td class="piv-l"><div class="piv-ell" style="max-width:${w}px" title="${_esc(v||'')}">${_esc(v||'')}</div></td>`;   // 한 줄 …처리
+    let gm = null;   // 등급은 세금계산서 발행 내역으로 계산 — 아직 못 불러왔거나 실패하면 등급 칸만 비움
+    try{ if(_pivLoaded) gm = _pivBuildGrades(_pivRows); }catch(e){ console.warn('업체 등급 계산 실패 — 등급 칸만 비웁니다', e); }
     tb.innerHTML = page.map(r=>`<tr class="${canEdit?'piv-click':''}" ${canEdit?`onclick="pivCoOpenModal('${r.id}')"`:''}>
       <td><span class="piv-badge piv-type">${_esc(r.kind||'')}</span>${r.source==='auto'?'<span class="piv-sub" title="계산서 등록 중 직원이 입력한 내용으로 자동 저장된 업체입니다 — 내용을 확인해 주세요(수정하면 표시가 사라집니다)">🆕 자동등록</span>':''}</td>
       <td>${_esc(r.regNo||'')}</td>
+      <td>${_pivGradeBadge(gm && gm.get(_pivDigits(r.regNo)))}</td>
       <td class="piv-l piv-wrapc" style="font-weight:600;">${_esc(r.company||'')}</td>
       <td class="piv-wrapc">${_esc(r.ceo||'')}</td>
       ${ell(r.addr,200)}
