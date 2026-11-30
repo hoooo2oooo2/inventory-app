@@ -1932,6 +1932,8 @@ html.mob-native #pc-items-wrap{max-height:none!important;}
 .piv-badge.piv-gr-silver{background:var(--bg2);color:var(--tx2);box-shadow:inset 0 0 0 1px var(--bd);}
 .piv-badge.piv-gr-gold{background:var(--etc-fef9c3);color:var(--etc-a16207);}
 .piv-badge.piv-gr-vip{background:var(--violet-100);color:var(--violet-700);}
+.piv-badge.piv-gr-plain{background:transparent;color:var(--tx2);box-shadow:inset 0 0 0 1px var(--bd);font-weight:600;}
+.piv-badge.piv-gr-big{background:var(--orange-100);color:var(--orange-700);}
 .piv-gr-warn{color:var(--red-600);font-size:11px;margin-left:2px;cursor:help;}
 /* 영수처리 구분: 세금계산서=연한 파랑, 현금영수증=보라 단색(흰 글자)로 한눈에 구분 */
 .piv-badge.piv-rc-tax{background:var(--blue-100);color:var(--blue-700);}
@@ -40515,9 +40517,27 @@ function _pivStaffColor(name, rows){
 function _pivMarginRate(r){ const a=Number(r.amount)||0; if(r.margin==null || r.margin==='') return '-'; return a>0 ? ((Number(r.margin)||0)/a*100).toFixed(1)+'%' : '-'; }
 // ── 업체 등급 — 거래 횟수·금액 기준. 저장하지 않고 화면을 그릴 때마다 계산만 한다(데이터 변경 없음) ──
 // 집계: 세금계산서(현금영수증 제외)·발급취소 제외, 유효한 사업자번호(10자리)별 누적 거래 횟수·금액.
-// 등급: 신규(1회) · 실버(2~4회) · 골드(5~9회) · VIP(10회 이상 또는 누적 거래금액 1,000만원 이상)
-const PIV_GRADE_SILVER = 2, PIV_GRADE_GOLD = 5, PIV_GRADE_VIP = 10, PIV_GRADE_VIP_AMT = 10000000;
-const PIV_GRADE_LABEL = {new:'신규', silver:'실버', gold:'골드', vip:'VIP'};
+// 등급은 거래 횟수와 누적 금액을 둘 다 충족해야 오른다 (위에서부터 먼저 맞는 것):
+//   VIP  = 10회 이상 + 누적 1,000만원 이상
+//   골드 = 5회 이상 + 누적 500만원 이상
+//   주목 = 누적 500만원 이상인데 횟수가 5회 미만 (이력은 적은데 금액이 큰 업체 — 별도 관리용)
+//   실버 = 2회 이상 + 누적 100만원 이상
+//   신규 = 1회 거래 / 일반 = 2회 이상이지만 누적 100만원 미만
+const PIV_GRADE_RULES = {
+  silver:{n:2,  amt:1000000},
+  gold:  {n:5,  amt:5000000},
+  vip:   {n:10, amt:10000000},
+  big:   {amt:5000000}          // '주목' 금액 기준(횟수는 골드 미만일 때)
+};
+const PIV_GRADE_LABEL = {new:'신규', plain:'일반', silver:'실버', gold:'골드', vip:'VIP', big:'주목'};
+function _pivGradeOf(n, sum){
+  const R = PIV_GRADE_RULES;
+  if(n>=R.vip.n && sum>=R.vip.amt) return 'vip';
+  if(n>=R.gold.n && sum>=R.gold.amt) return 'gold';
+  if(sum>=R.big.amt) return 'big';
+  if(n>=R.silver.n && sum>=R.silver.amt) return 'silver';
+  return n>=2 ? 'plain' : 'new';
+}
 function _pivBuildGrades(rows){
   const map = new Map();
   (rows||[]).forEach(r=>{
@@ -40529,18 +40549,27 @@ function _pivBuildGrades(rows){
     if(dt){ if(!g.first || dt<g.first) g.first = dt; if(dt>g.last) g.last = dt; }
     if(_pivOverdueDays(r)!=null) g.late++;
   });
-  map.forEach(g=>{
-    g.cls = (g.n>=PIV_GRADE_VIP || g.sum>=PIV_GRADE_VIP_AMT) ? 'vip' : g.n>=PIV_GRADE_GOLD ? 'gold' : g.n>=PIV_GRADE_SILVER ? 'silver' : 'new';
-    g.label = PIV_GRADE_LABEL[g.cls];
-  });
+  map.forEach(g=>{ g.cls = _pivGradeOf(g.n, g.sum); g.label = PIV_GRADE_LABEL[g.cls]; });
   return map;
+}
+// 다음 등급까지 모자란 횟수·금액 (이미 채운 조건은 빼고 안내)
+function _pivGradeNeed(g, name, rule){
+  const lack = [];
+  if(g.n < rule.n) lack.push((rule.n-g.n)+'회');
+  if(g.sum < rule.amt) lack.push(_pivNum(rule.amt-g.sum)+'원');
+  return lack.length ? `${name}까지 ${lack.join(' · ')} 더` : '';
 }
 function _pivGradeCell(r, gm){
   if(r.receiptType==='현금영수증' || r.issued==='발급취소') return '';
   const g = gm && gm.get(_pivDigits(r.regNo)); if(!g) return '';
-  const next = g.cls==='new' ? `실버까지 ${PIV_GRADE_SILVER-g.n}회` : g.cls==='silver' ? `골드까지 ${PIV_GRADE_GOLD-g.n}회` : g.cls==='gold' ? `VIP까지 ${PIV_GRADE_VIP-g.n}회 (또는 누적 ${_pivNum(PIV_GRADE_VIP_AMT)}원)` : '';
+  const R = PIV_GRADE_RULES;
+  const next = (g.cls==='new' || g.cls==='plain') ? _pivGradeNeed(g,'실버',R.silver)
+    : g.cls==='silver' ? _pivGradeNeed(g,'골드',R.gold)
+    : g.cls==='big' ? _pivGradeNeed(g,'골드',R.gold)
+    : g.cls==='gold' ? _pivGradeNeed(g,'VIP',R.vip) : '';
   const tip = `누적 ${g.n}회 · ${_pivNum(g.sum)}원`
     + (g.first ? `\n첫 거래 ${g.first}` : '') + (g.last ? ` · 마지막 거래 ${g.last}` : '')
+    + (g.cls==='big' ? `\n※ 거래 횟수는 적지만 누적 ${_pivNum(R.big.amt)}원 이상 — 별도 관리` : '')
     + (next ? `\n${next}` : '');
   return `<span class="piv-badge piv-gr piv-gr-${g.cls}" title="${_esc(tip)}">${g.label}</span>`
     + (g.late ? `<span class="piv-gr-warn" title="${_esc('입금예정일이 지난 미입금 '+g.late+'건')}">⚠</span>` : '');
