@@ -5428,11 +5428,25 @@ html.mob-native .lcr-det-val{font-size:15px;}
       <div class="field piv-span3"><label>품목 (백데이터 제품 선택 · 수량)</label>
         <div class="piv-items">
           <div id="pivItemsBox"></div>
+          <div class="piv-item-row" id="pivRepairRow" style="display:none;margin-top:4px;">
+            <div class="piv-item-name">수리비<small>금액·수량 입력</small></div>
+            <div class="piv-won"><input type="text" inputmode="numeric" data-money id="pivFRepairAmt" autocomplete="off" placeholder="금액" oninput="moneyInput(this);pivExtraChg()"><span>원</span></div>
+            <input type="number" min="1" id="pivFRepairQty" value="1" oninput="pivExtraChg()">
+            <div class="piv-item-sub" id="pivRepairSub">0원</div>
+            <span></span>
+          </div>
+          <div class="piv-item-row" id="pivShipRow" style="display:none;margin-top:4px;">
+            <div class="piv-item-name">배송비<small>금액·수량 입력</small></div>
+            <div class="piv-won"><input type="text" inputmode="numeric" data-money id="pivFShipAmt" autocomplete="off" placeholder="금액" oninput="moneyInput(this);pivExtraChg()"><span>원</span></div>
+            <input type="number" min="1" id="pivFShipQty" value="1" oninput="pivExtraChg()">
+            <div class="piv-item-sub" id="pivShipSub">0원</div>
+            <span></span>
+          </div>
           <div class="piv-items-foot">
             <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
               <button type="button" class="cs-mini-btn" onclick="pivAddItem()">＋ 제품 추가</button>
-              <label class="piv-chk"><input type="checkbox" id="pivFRepairOn">수리비</label>
-              <label class="piv-chk"><input type="checkbox" id="pivFShipOn">배송비</label>
+              <label class="piv-chk"><input type="checkbox" id="pivFRepairOn" onchange="pivExtraToggle()">수리비</label>
+              <label class="piv-chk"><input type="checkbox" id="pivFShipOn" onchange="pivExtraToggle()">배송비</label>
             </div>
             <span style="font-size:12.5px;color:var(--tx);">단가 합계 <b id="pivCostTotal">0원</b></span>
           </div>
@@ -40782,7 +40796,21 @@ function pivCalcMargin(){
   const a = _pivGet('Amount');
   _pivSet('Margin', a==='' ? '' : Math.round(Number(a) - _pivCost()));
 }
-// 수리비·배송비는 표시용 체크일 뿐 마진 계산에 관여하지 않음 (마진 = 금액 − 제품 단가 합계)
+// 수리비·배송비: 체크하면 금액·수량 입력칸이 나타남. 기록용이며 마진 계산에는 관여하지 않음 (마진 = 금액 − 제품 단가 합계)
+function pivExtraChg(){
+  [['Repair','pivRepairSub'],['Ship','pivShipSub']].forEach(([k,sid])=>{
+    const s = document.getElementById(sid); if(!s) return;
+    s.textContent = _pivNum((Number(_pivGet(k+'Amt'))||0) * (Number(_pivGet(k+'Qty'))||0)) + '원';
+  });
+}
+function pivExtraToggle(){
+  [['Repair','pivRepairRow'],['Ship','pivShipRow']].forEach(([k,rid])=>{
+    const on = document.getElementById('pivF'+k+'On').checked;
+    document.getElementById(rid).style.display = on ? '' : 'none';
+    if(on && !_pivGet(k+'Qty')) _pivSet(k+'Qty', 1);   // 처음 체크하면 수량 1
+  });
+  pivExtraChg();
+}
 
 function pivOpenModal(id){
   if(!_pivCanEdit()){ toast('수정 권한이 없습니다.'); return; }
@@ -40807,6 +40835,9 @@ function pivOpenModal(id){
   document.getElementById('pivFPaid').disabled = false;
   document.getElementById('pivFRepairOn').checked = !!r.repairOn;
   document.getElementById('pivFShipOn').checked = !!r.shipOn;
+  _pivSet('RepairAmt', r.repairAmount); _pivSet('RepairQty', r.repairQty || (r.repairOn ? 1 : ''));
+  _pivSet('ShipAmt', r.shipAmount); _pivSet('ShipQty', r.shipQty || (r.shipOn ? 1 : ''));
+  pivExtraToggle();
   { const links = r.pbLinks||[]; document.getElementById('pivLinkWrap').style.display = links.length ? '' : 'none';
     document.getElementById('pivLinkInfo').textContent = links.map(l=>`${l.recipient||''} (${l.product||''})`).join(' / '); }
   _pivItems = (r.items||[]).map(x=>({...x}));
@@ -40947,9 +40978,14 @@ async function pivSave(confirmed){
     issueDate:g('IssueDate'), issued:g('Issued'), paid:g('Paid'), dueDate:g('DueDate'), note:g('Note'),
     repairOn:document.getElementById('pivFRepairOn').checked, shipOn:document.getElementById('pivFShipOn').checked
   };
+  // 수리비·배송비 금액/수량 — 체크된 항목만 저장(체크 해제 시 0), 수량 미입력은 1
+  rec.repairAmount = rec.repairOn ? (Number(g('RepairAmt'))||0) : 0;
+  rec.repairQty = rec.repairOn ? (Number(g('RepairQty'))||1) : 0;
+  rec.shipAmount = rec.shipOn ? (Number(g('ShipAmt'))||0) : 0;
+  rec.shipQty = rec.shipOn ? (Number(g('ShipQty'))||1) : 0;
   const parts = rec.items.length ? rec.items.map(x=>`${x.name} ×${x.qty}`) : (_pivLegacyItem ? [_pivLegacyItem] : []);
-  if(rec.repairOn) parts.push('수리비');
-  if(rec.shipOn) parts.push('배송비');
+  if(rec.repairOn) parts.push(rec.repairQty>1 ? `수리비 ×${rec.repairQty}` : '수리비');
+  if(rec.shipOn) parts.push(rec.shipQty>1 ? `배송비 ×${rec.shipQty}` : '배송비');
   rec.item = parts.join(', ');
   if(!rec.reqDate){ toast('요청일자를 입력하세요.'); return; }
   if(!rec.company){ toast('상호를 입력하세요.'); return; }
