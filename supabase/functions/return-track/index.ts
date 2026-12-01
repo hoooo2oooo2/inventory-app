@@ -86,12 +86,22 @@ async function loadOpenReturns(sb: any) {
   return all;
 }
 
+// 스마트택배 키: 앱에서 저장한 값(app_secrets, 마스터가 변경) 우선 → 없거나 테이블이 없으면 서버 Secret(SWEETTRACKER_KEY)
+async function getApiKey(sb: any): Promise<string> {
+  try {
+    const { data, error } = await sb.from('app_secrets').select('value').eq('name', 'sweettracker_key').maybeSingle();
+    const v = !error && data && data.value ? String(data.value).trim() : '';
+    if (v) return v;
+  } catch (_e) { /* 테이블 없음 등 → Secret 사용 */ }
+  return Deno.env.get('SWEETTRACKER_KEY') || '';
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   try {
-    const apiKey = Deno.env.get('SWEETTRACKER_KEY');
-    if (!apiKey) return json({ error: 'SWEETTRACKER_KEY 미설정' }, 500);
     const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const apiKey = await getApiKey(sb);
+    if (!apiKey) return json({ error: 'SWEETTRACKER_KEY 미설정' }, 500);
 
     const body = await req.json().catch(() => ({}));
     const ids: string[] | null = Array.isArray(body?.ids) ? body.ids : null;
