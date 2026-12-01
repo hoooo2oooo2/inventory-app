@@ -3139,6 +3139,9 @@ html.mob-native .lcr-det-val{font-size:15px;}
 :is(#pivModal,#pivCoModal,#rtModal,#rtViewModal,#cpModal,#cpViewModal,#cpUploadModal,#cpPickModal) .ma{position:sticky;bottom:-20px;z-index:3;background:var(--bg);padding:12px 0 2px;margin-top:12px;border-top:1px solid var(--bd);}
 /* 반품관리 팝업: 통일 규칙 위에 글씨만 크게(가시성) */
 #rtModal .modal .field label,#cpModal .modal .field label{font-size:13px;font-weight:700;color:var(--tx);margin-bottom:5px;}
+/* 업체등록·세금계산서 팝업: 항목 이름이 흐려 안 보인다는 요청 — 진한 글씨·굵게·크게, 입력칸 테두리도 또렷하게 */
+:is(#pivModal,#pivCoModal) .modal .field label{font-size:13.5px;font-weight:700;color:var(--tx);margin-bottom:5px;}
+:is(#pivModal,#pivCoModal) .modal .field input:not([type=checkbox]):not([type=radio]),:is(#pivModal,#pivCoModal) .modal .field select,:is(#pivModal,#pivCoModal) .modal .field textarea{border-color:rgba(128,128,128,.5);font-size:14px;}
 #rtModal .modal .field :is(input,select,textarea),#cpModal .modal .field :is(input,select,textarea){font-size:14px;padding:9px 11px;}
 #cpModal textarea{resize:vertical;min-height:78px;font-family:inherit;line-height:1.5;}
 #cpModal .modal{max-width:760px;}#cpViewModal .modal{max-width:760px;}
@@ -41156,6 +41159,7 @@ function pivDelete(id){
   });
 }
 
+// ───────────────── 업체등록 ─────────────────
 // 종류 표시 이름 — 저장값 '사업자등록증'은 화면에서 '세금계산서'로 표시(저장된 데이터는 바꾸지 않음)
 function _pivCoKindLabel(k){ return k==='사업자등록증' ? '세금계산서' : (k||''); }
 // 주소는 '구'(없으면 시·군)까지만 보여주고 나머지는 …처리. 전체 주소는 마우스를 올리면 표시.
@@ -41172,7 +41176,6 @@ function _pivAddrShort(a){
   }
   return i>=t.length ? out.join(' ') : out.join(' ')+'…';
 }
-// ───────────────── 업체등록 ─────────────────
 function _pivCoFiltered(){
   const q = (document.getElementById('pivCoSearch')?.value || '').trim().toLowerCase();
   let gm = null;
@@ -41253,15 +41256,15 @@ function pivCoOpenModal(id){
   if(!_pivCanEdit()){ toast('수정 권한이 없습니다.'); return; }
   _pivCoEditId = id || null;
   const r = id ? (_pivCoRows.find(x=>x.id===id) || {}) : {};
+  document.getElementById('pivCoModalTitle').textContent = id ? '🏢 업체 수정' : '🏢 업체 등록';
   // 새로 등록할 때는 세금계산서·현금영수증만 선택 가능. 이미 '고유번호증'으로 저장된 업체는 기존 종류가 유지되도록 그 항목만 임시로 보여준다.
   const kindSel = document.getElementById('pivCoKind');
   kindSel.querySelectorAll('option[data-legacy]').forEach(o=>o.remove());
   if(r.kind==='고유번호증'){ const o = document.createElement('option'); o.value = '고유번호증'; o.textContent = '고유번호증(기존)'; o.dataset.legacy = '1'; kindSel.appendChild(o); }
-  document.getElementById('pivCoModalTitle').textContent = id ? '🏢 업체 수정' : '🏢 업체 등록';
   _pivCoSet('Kind', r.kind || '사업자등록증');
   _pivCoSet('RegNo', r.regNo); _pivCoSet('Company', r.company); _pivCoSet('Ceo', r.ceo); _pivCoSet('Addr', r.addr);
-  _pivCoSet('ContactName', r.contactName); _pivCoSet('ContactPhone', r.contactPhone);
   _pivCoSet('BizType', r.bizType); _pivCoSet('BizItem', r.bizItem); _pivCoSet('Email', r.email);
+  _pivCoSet('ContactName', r.contactName); _pivCoSet('ContactPhone', r.contactPhone);
   pivCoKindChanged();
   _pivCoSetMode(id ? 'view' : 'edit');
   openModal('pivCoModal');
