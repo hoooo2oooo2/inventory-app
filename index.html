@@ -3424,6 +3424,18 @@ html.mob-native .lcr-det-val{font-size:15px;}
     </div>
     <div id="trkResult" style="margin-top:12px;min-height:40px;font-size:13px;color:var(--tx2);">택배사를 선택하고 송장번호를 입력하면 현재 위치·받는 분·배달 담당 기사를 보여드립니다.</div>
     <div class="trk-usage" id="trkUsage">스마트택배 사용량 확인 중...</div>
+    <div id="trkKeyBox" style="display:none;margin-top:10px;">
+      <button class="btn" type="button" onclick="trkKeyToggle()" style="font-size:12px;height:32px;">🔑 API 키 변경 (마스터)</button>
+      <div id="trkKeyPanel" style="display:none;margin-top:8px;padding:10px 12px;border:1px solid var(--bd);border-radius:8px;background:var(--bg2);">
+        <div id="trkKeyStatus" style="font-size:12px;color:var(--tx2);margin-bottom:8px;">키 상태 확인 중...</div>
+        <div style="display:flex;gap:8px;">
+          <input class="trk-in" id="trkKeyInput" type="password" autocomplete="new-password" spellcheck="false" maxlength="80" placeholder="새 스마트택배 API 키 붙여넣기" style="flex:1;" onkeydown="if(event.key==='Enter')trkKeySave()">
+          <button class="btn btn-pr" id="trkKeySaveBtn" type="button" onclick="trkKeySave()" style="height:42px;">저장</button>
+        </div>
+        <div style="font-size:11.5px;color:var(--tx2);margin-top:6px;line-height:1.5;">키는 서버에만 저장되고 화면에는 끝 4자리만 보여요. 저장 후 다음 조회부터 새 키가 적용됩니다.</div>
+        <div style="margin-top:6px;"><button class="btn" type="button" id="trkKeyClearBtn" onclick="trkKeyClear()" style="font-size:11.5px;height:28px;display:none;">앱에 저장한 키 삭제(서버 기본 키로 되돌리기)</button></div>
+      </div>
+    </div>
     <div class="ma"><button class="btn" onclick="closeModal('trkModal')">닫기</button></div>
   </div>
 </div>
@@ -14623,7 +14635,66 @@ async function lcrTrackNow(id, btnEl){
 }
 
 // ══ 🚚 송장번호 조회 (전역) — 서버 함수 carrot-track 의 lookup 모드: 택배사 자동 판별 + 위치·수령인·기사 정보. 저장 없음
-function trkOpen(){ openModal('trkModal'); setTimeout(()=>{ const i=document.getElementById('trkInvoice'); if(i){ i.focus(); i.select(); } },50); trkLoadUsage(); }
+function trkOpen(){ openModal('trkModal'); setTimeout(()=>{ const i=document.getElementById('trkInvoice'); if(i){ i.focus(); i.select(); } },50); trkLoadUsage();
+  const kb=document.getElementById('trkKeyBox'); if(kb){ const me=window.__CURRENT_USER; kb.style.display=(me&&me.role==='master')?'block':'none'; const kp=document.getElementById('trkKeyPanel'); if(kp) kp.style.display='none'; const ki=document.getElementById('trkKeyInput'); if(ki) ki.value=''; } }
+// ── 스마트택배 API 키 변경(마스터 전용) — 서버 함수 sweettracker-key 가 마스터 여부를 다시 확인하고 RLS로 잠긴 app_secrets 에 저장한다.
+//    키는 화면·로그·저장소 어디에도 남기지 않고 입력칸은 저장 직후 비운다. 상태엔 끝 4자리만 표시.
+let _trkKeyBusy=false;
+async function _trkKeyCall(body){
+  const { data, error } = await sb.functions.invoke('sweettracker-key', { body });
+  if(error || !data || !data.ok){
+    let msg='';
+    try{ if(error && error.context && typeof error.context.json==='function'){ const j=await error.context.json(); msg=(j&&j.error)||''; } }catch{}
+    if(!msg && data && data.error) msg=data.error;
+    if(!msg && error && error.context && error.context.status===404) msg='서버 함수(sweettracker-key)가 아직 설치되지 않았어요. 관리자 설정이 필요합니다.';
+    throw new Error(msg||'잠시 뒤 다시 시도해 주세요.');
+  }
+  return data;
+}
+function _trkKeyShow(d){
+  const st=document.getElementById('trkKeyStatus'), clr=document.getElementById('trkKeyClearBtn'); if(!st) return;
+  if(d.stored){
+    const t=d.updatedAt?new Date(d.updatedAt):null, ts=t&&!isNaN(t)?`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')} ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`:'';
+    st.innerHTML=`✅ 앱에 저장된 키 사용 중 — 끝 4자리 <b>${_lcrEsc(d.tail||'')}</b>${ts?` · 변경 ${_lcrEsc(ts)}`:''}`;
+  } else {
+    st.innerHTML=d.envSet?'서버 기본 키(Supabase Secret)를 사용 중이에요. 아래에 새 키를 저장하면 그 키가 우선 적용됩니다.':'⚠️ 등록된 키가 없어요. 아래에 키를 저장해 주세요.';
+  }
+  if(clr) clr.style.display=d.stored?'':'none';
+}
+async function trkKeyToggle(){
+  const p=document.getElementById('trkKeyPanel'); if(!p) return;
+  const open=p.style.display==='none'; p.style.display=open?'block':'none';
+  if(!open) return;
+  const st=document.getElementById('trkKeyStatus'); if(st) st.textContent='키 상태 확인 중...';
+  try{ _trkKeyShow(await _trkKeyCall({ action:'status' })); }
+  catch(e){ if(st) st.innerHTML=`<span style="color:var(--red-600);">${_lcrEsc(e.message)}</span>`; }
+  const i=document.getElementById('trkKeyInput'); if(i) i.focus();
+}
+async function trkKeySave(){
+  const me=window.__CURRENT_USER; if(!me||me.role!=='master'){ toast('마스터만 사용할 수 있습니다.'); return; }
+  const inp=document.getElementById('trkKeyInput'); const key=String(inp.value||'').trim();
+  if(!key){ toast('새 키를 입력하세요.'); return; }
+  if(_trkKeyBusy) return;
+  if(!confirm('스마트택배 API 키를 바꿀까요?\n\n· 저장 즉시 다음 조회(당근 자동조회·반품조회·송장조회)부터 새 키가 사용됩니다.\n· 이전에 앱에 저장한 키는 덮어써집니다.')) return;
+  _trkKeyBusy=true; const btn=document.getElementById('trkKeySaveBtn'); if(btn) btn.disabled=true;
+  try{
+    const d=await _trkKeyCall({ action:'set', key });
+    inp.value='';
+    _trkKeyShow({ stored:true, tail:d.tail, updatedAt:d.updatedAt });
+    toast('✅ 스마트택배 API 키를 저장했어요');
+    try{ addHistory({menu:'송장조회',type:'edit',code:'API_KEY',name:'스마트택배 API 키',desc:'마스터가 스마트택배 API 키 변경(키 값은 기록하지 않음)',before:'-',after:'끝 '+(d.tail||''),user:'API키'}).catch(e=>console.warn('키 변경 이력 기록 실패',e)); }catch{}
+  }catch(e){ toast('저장 실패: '+e.message); }
+  finally{ _trkKeyBusy=false; if(btn) btn.disabled=false; }
+}
+async function trkKeyClear(){
+  const me=window.__CURRENT_USER; if(!me||me.role!=='master'){ toast('마스터만 사용할 수 있습니다.'); return; }
+  if(_trkKeyBusy) return;
+  if(!confirm('앱에 저장한 키를 삭제하고 서버 기본 키(Supabase Secret)로 되돌릴까요?')) return;
+  _trkKeyBusy=true;
+  try{ const d=await _trkKeyCall({ action:'clear' }); _trkKeyShow(d); toast('앱에 저장한 키를 삭제했어요'); }
+  catch(e){ toast('삭제 실패: '+e.message); }
+  finally{ _trkKeyBusy=false; }
+}
 // 스마트택배 무료 한도: 서로 다른 유효 운송장번호 100건 (당근 자동조회 + 이 팝업 조회 합산). 서버가 기록·계산해서 내려줌
 function trkShowUsage(u){
   const el=document.getElementById('trkUsage'); if(!el) return;
