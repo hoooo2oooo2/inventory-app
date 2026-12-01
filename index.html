@@ -1837,6 +1837,8 @@ html.mob-native #pc-items-wrap{max-height:none!important;}
 .piv-table tbody tr.piv-click{cursor:pointer;}
 .piv-table tbody tr.piv-over{background:rgba(220,38,38,.08);}
 .piv-table td.piv-l{text-align:left;}
+.piv-table.piv-co{table-layout:fixed;}   /* 업체등록 표: 칸 폭 고정 — 가로 스크롤 없이 한 화면에, 넘치는 글은 …처리 */
+.piv-table.piv-co td .piv-ell{max-width:100%;}
 .piv-table td.piv-r{text-align:right;font-variant-numeric:tabular-nums;}
 .piv-table td.piv-wrapc{white-space:normal;overflow-wrap:anywhere;word-break:keep-all;min-width:56px;line-height:1.45;}  /* 가로 스크롤 대신 글이 길면 칸 안에서 줄바꿈하며 칸이 늘어남 */
 .piv-table td.piv-wrapc.piv-wide{min-width:100px;}
@@ -5142,9 +5144,10 @@ html.mob-native .lcr-det-val{font-size:15px;}
       </div>
     </div>
     <div class="piv-table-scroll">
-      <table class="piv-table">
+      <table class="piv-table piv-co">
+        <colgroup><col style="width:78px"><col style="width:106px"><col style="width:52px"><col style="width:160px"><col style="width:58px"><col style="width:132px"><col style="width:64px"><col style="width:106px"><col style="width:88px"><col style="width:88px"><col style="width:150px"><col style="width:50px"></colgroup>
         <thead><tr>
-          <th>종류</th><th>등록번호</th><th class="piv-grth" id="pivCoGrTh" onclick="pivGradeMenu(event,'co')" title="세금계산서 발행 내역의 누적 거래 횟수·금액 기준 업체 등급 — 클릭하면 등급별로 모아볼 수 있습니다" style="width:64px;">등급▾</th><th>상호명</th><th>대표자명</th><th>주소</th><th>업태</th><th>종목</th><th>이메일</th><th style="width:60px;">관리</th>
+          <th>종류</th><th>등록번호</th><th class="piv-grth" id="pivCoGrTh" onclick="pivGradeMenu(event,'co')" title="세금계산서 발행 내역의 누적 거래 횟수·금액 기준 업체 등급 — 클릭하면 등급별로 모아볼 수 있습니다">등급▾</th><th>상호명</th><th>대표자명</th><th>주소</th><th>담당자</th><th>담당자 연락처</th><th>업태</th><th>종목</th><th>이메일</th><th>관리</th>
         </tr></thead>
         <tbody id="pivCoTbody"></tbody>
       </table>
@@ -5502,7 +5505,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
     <h3 id="pivCoModalTitle">🏢 업체 등록</h3>
     <div class="piv-grid2">
       <div class="field"><label>종류 *</label>
-        <select id="pivCoKind" onchange="pivCoKindChanged()"><option value="사업자등록증">사업자등록증</option><option value="고유번호증">고유번호증</option><option value="현금영수증">현금영수증</option></select></div>
+        <select id="pivCoKind" onchange="pivCoKindChanged()"><option value="사업자등록증">세금계산서</option><option value="현금영수증">현금영수증</option></select></div>
       <div class="field"><label id="pivCoRegNoLbl">사업자등록번호 *</label><input type="text" id="pivCoRegNo" oninput="pivCoRegNoInput()" autocomplete="off"></div>
       <div class="field"><label>상호명 *</label><input type="text" id="pivCoCompany" autocomplete="off"></div>
       <div class="field"><label>대표자명</label><input type="text" id="pivCoCeo" autocomplete="off"></div>
@@ -5510,6 +5513,8 @@ html.mob-native .lcr-det-val{font-size:15px;}
       <div class="field"><label>업태</label><input type="text" id="pivCoBizType" autocomplete="off"></div>
       <div class="field"><label>종목</label><input type="text" id="pivCoBizItem" autocomplete="off"></div>
       <div class="field piv-span2"><label>이메일</label><input type="text" id="pivCoEmail" autocomplete="off"></div>
+      <div class="field"><label>담당자 이름</label><input type="text" id="pivCoContactName" autocomplete="off"></div>
+      <div class="field"><label>담당자 연락처</label><input type="text" id="pivCoContactPhone" autocomplete="off" inputmode="tel"></div>
     </div>
     <div class="piv-hint" id="pivCoKindHint" style="margin-top:6px;"></div>
     <div class="ma"><button class="btn" id="pivCoEditBtn" onclick="pivCoEnterEdit()">수정하기</button>
@@ -40421,7 +40426,7 @@ async function tcbSaveDelete(id){
 //       {id,reqDate,staff,regNo,tradeType,company,ceo,addr,bizType,bizItem,email,
 //        items:[{code,name,qty,unitPrice}](등록시점 단가 스냅샷),costTotal,item(표시용 요약),amount,margin,
 //        receiptType('세금계산서'|'현금영수증'),issueDate,issued('미발급'|'발행요청'|'발급완료'|'발급취소'),paid('미입금'|'입금완료'),dueDate(미입금일 때 입금예정일),note,createdAt,updatedAt}
-//   · 'phone_companies' 업체등록: {id,kind('사업자등록증'|'고유번호증'|'현금영수증'),regNo,company,ceo,addr,bizType,bizItem,email,createdAt,updatedAt}
+//   · 'phone_companies' 업체등록: {id,kind('사업자등록증'[화면표시 '세금계산서']|'현금영수증'; 예전 '고유번호증'은 기존 데이터만),regNo,company,ceo,addr,bizType,bizItem,email,contactName,contactPhone,createdAt,updatedAt}
 //   입금예정일 경과 알림: 담당자(staff = 로그인 name/username) 접속 중 오전 9시·오후 4시 시간대마다 1회(pivWatchTick)
 // ══════════════════════════════════════════════
 const PIV_KEY = 'phone_invoices';
@@ -40801,7 +40806,7 @@ function pivApplyCompany(silent){
   _pivSet('Company', c.company); _pivSet('Ceo', c.ceo); _pivSet('Addr', c.addr);
   _pivSet('BizType', c.bizType); _pivSet('BizItem', c.bizItem); _pivSetEmail(c.email);
   pivApplyLock();
-  hint.textContent = `✅ 업체등록 정보 자동 반영 (${c.kind})`;
+  hint.textContent = `✅ 업체등록 정보 자동 반영 (${_pivCoKindLabel(c.kind)})`;
 }
 function pivRegNoInput(){
   const el = document.getElementById('pivFRegNo');
@@ -40824,7 +40829,7 @@ function pivCoSuggest(){
   if(!_pivSgList.length){
     box.innerHTML = '<div class="piv-sg-row" style="cursor:default;"><div class="piv-sg-sub">일치하는 등록 업체가 없습니다.</div></div>';
   } else {
-    box.innerHTML = _pivSgList.map((c,i)=>`<div class="piv-sg-row" onmousedown="event.preventDefault();pivCoPickSuggest(${i})"><div class="piv-sg-name">${_esc(c.company||'')}</div><div class="piv-sg-sub">${_esc(c.regNo||'')} · ${_esc(c.ceo||'대표자 미입력')} · ${_esc(c.kind||'')}</div></div>`).join('');
+    box.innerHTML = _pivSgList.map((c,i)=>`<div class="piv-sg-row" onmousedown="event.preventDefault();pivCoPickSuggest(${i})"><div class="piv-sg-name">${_esc(c.company||'')}</div><div class="piv-sg-sub">${_esc(c.regNo||'')} · ${_esc(c.ceo||'대표자 미입력')} · ${_esc(_pivCoKindLabel(c.kind))}</div></div>`).join('');
   }
   box.style.display = 'block';
 }
@@ -41093,7 +41098,7 @@ async function pivSave(confirmed){
     let html = `<b>${_esc(rec.company)}</b><br>등록번호 ${_esc(rec.regNo)}<br>대표자 ${_esc(rec.ceo||'-')}`;
     const box = (inner)=>`<div style="margin-top:10px;padding:9px 10px;border:1px solid var(--bd);border-radius:9px;background:var(--bg);">${inner}</div>`;
     if(chk.newCo) html += box(`<label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;font-weight:700;"><input type="checkbox" id="pivAutoRegChk" checked style="margin-top:4px;"><span>🏢 업체등록에도 함께 저장<small style="display:block;font-weight:400;color:var(--tx2);">업체등록에 없는 신규 업체입니다. 다음부터는 등록번호만 입력해도 자동으로 채워집니다.</small></span></label>`);
-    else if(chk.badNo) html += box(`<span style="color:var(--amber-700);font-weight:700;">⚠ 사업자번호 형식이 맞지 않아 업체등록에는 자동 저장하지 않습니다.</span><small style="display:block;color:var(--tx2);">번호 오타인지 확인해 주세요. 고유번호증 업체는 업체등록 탭에서 직접 등록합니다.</small>`);
+    else if(chk.badNo) html += box(`<span style="color:var(--amber-700);font-weight:700;">⚠ 사업자번호 형식이 맞지 않아 업체등록에는 자동 저장하지 않습니다.</span><small style="display:block;color:var(--tx2);">번호 오타인지 확인해 주세요.</small>`);
     if(chk.diffs.length) html += box(`<label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;font-weight:700;"><input type="checkbox" id="pivUpdCoChk" style="margin-top:4px;"><span>업체등록 정보도 이 내용으로 바꾸기<small style="display:block;font-weight:400;color:var(--tx2);">다른 항목: ${chk.diffs.map(x=>x[1]).join(', ')} (체크하지 않으면 이 계산서에만 적용)</small></span></label>`);
     document.getElementById('pivConfirmBody').innerHTML = html;
     openModal('pivConfirmModal');
@@ -41151,6 +41156,22 @@ function pivDelete(id){
   });
 }
 
+// 종류 표시 이름 — 저장값 '사업자등록증'은 화면에서 '세금계산서'로 표시(저장된 데이터는 바꾸지 않음)
+function _pivCoKindLabel(k){ return k==='사업자등록증' ? '세금계산서' : (k||''); }
+// 주소는 '구'(없으면 시·군)까지만 보여주고 나머지는 …처리. 전체 주소는 마우스를 올리면 표시.
+//  예) 부산광역시 동래구 금강로 69 → 부산광역시 동래구…  /  충청남도 홍성군 장곡면 … → 충청남도 홍성군…
+function _pivAddrShort(a){
+  const s = String(a||'').trim(); if(!s) return '';
+  const t = s.split(/\s+/);
+  const isU = x=>/(구|군|시)$/.test(x);
+  const out = [t[0]];
+  let i = 1;
+  if(t.length>1 && isU(t[1])){
+    out.push(t[1]); i = 2;
+    if(/시$/.test(t[1]) && t.length>2 && /구$/.test(t[2])){ out.push(t[2]); i = 3; }
+  }
+  return i>=t.length ? out.join(' ') : out.join(' ')+'…';
+}
 // ───────────────── 업체등록 ─────────────────
 function _pivCoFiltered(){
   const q = (document.getElementById('pivCoSearch')?.value || '').trim().toLowerCase();
@@ -41159,7 +41180,7 @@ function _pivCoFiltered(){
   return _pivCoRows.filter(r=>{
     if(_pivCoGradeFilter){ const g = gm && gm.get(_pivDigits(r.regNo)); if(!g || g.cls!==_pivCoGradeFilter) return false; }
     if(!q) return true;
-    return [r.company,r.regNo,r.ceo,r.kind].map(x=>String(x||'').toLowerCase()).join(' ').includes(q)
+    return [r.company,r.regNo,r.ceo,_pivCoKindLabel(r.kind),r.contactName,r.contactPhone].map(x=>String(x||'').toLowerCase()).join(' ').includes(q)
       || (_pivDigits(q) && _pivDigits(r.regNo).includes(_pivDigits(q)));
   }).sort((a,b)=> String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
 }
@@ -41179,22 +41200,24 @@ function pivCoRender(){
   const canEdit = _pivCanEdit();
   const page = list.slice(_pivCoPage*PIV_PAGE_SIZE, (_pivCoPage+1)*PIV_PAGE_SIZE);
   if(!_pivCoLoaded){
-    tb.innerHTML = '<tr><td colspan="10" class="cs-empty">불러오는 중…</td></tr>';
+    tb.innerHTML = '<tr><td colspan="12" class="cs-empty">불러오는 중…</td></tr>';
   } else if(!page.length){
-    tb.innerHTML = `<tr><td colspan="10" class="cs-empty">${_pivCoRows.length ? '조건에 맞는 업체가 없습니다.' : '등록된 업체가 없습니다. 우측 상단 “＋ 업체 등록”으로 추가하세요.'}</td></tr>`;
+    tb.innerHTML = `<tr><td colspan="12" class="cs-empty">${_pivCoRows.length ? '조건에 맞는 업체가 없습니다.' : '등록된 업체가 없습니다. 우측 상단 “＋ 업체 등록”으로 추가하세요.'}</td></tr>`;
   } else {
-    const ell = (v,w)=>`<td class="piv-l"><div class="piv-ell" style="max-width:${w}px" title="${_esc(v||'')}">${_esc(v||'')}</div></td>`;   // 한 줄 …처리
+    const ell = (v,shown,cls)=>`<td class="${cls!=null?cls:'piv-l'}"><div class="piv-ell" title="${_esc(v||'')}">${_esc(shown!=null?shown:(v||''))}</div></td>`;   // 한 줄 …처리(칸 폭에 맞춤, 마우스를 올리면 전체 표시)
     let gm = null;   // 등급은 세금계산서 발행 내역으로 계산 — 아직 못 불러왔거나 실패하면 등급 칸만 비움
     try{ if(_pivLoaded) gm = _pivBuildGrades(_pivRows); }catch(e){ console.warn('업체 등급 계산 실패 — 등급 칸만 비웁니다', e); }
     tb.innerHTML = page.map(r=>`<tr class="${canEdit?'piv-click':''}" ${canEdit?`onclick="pivCoOpenModal('${r.id}')"`:''}>
-      <td><span class="piv-badge piv-type">${_esc(r.kind||'')}</span>${r.source==='auto'?'<span class="piv-sub" title="계산서 등록 중 직원이 입력한 내용으로 자동 저장된 업체입니다 — 내용을 확인해 주세요(수정하면 표시가 사라집니다)">🆕 자동등록</span>':''}</td>
+      <td><span class="piv-badge piv-type">${_esc(_pivCoKindLabel(r.kind))}</span>${r.source==='auto'?'<span class="piv-sub" title="계산서 등록 중 직원이 입력한 내용으로 자동 저장된 업체입니다 — 내용을 확인해 주세요(수정하면 표시가 사라집니다)">🆕 자동등록</span>':''}</td>
       <td>${_esc(r.regNo||'')}</td>
       <td>${_pivGradeBadge(gm && gm.get(_pivDigits(r.regNo)))}</td>
       <td class="piv-l piv-wrapc" style="font-weight:600;">${_esc(r.company||'')}</td>
-      <td class="piv-wrapc">${_esc(r.ceo||'')}</td>
-      ${ell(r.addr,200)}
-      <td>${_esc(r.bizType||'')}</td>
-      ${ell(r.bizItem,110)}
+      ${ell(r.ceo,null,'')}
+      ${ell(r.addr,_pivAddrShort(r.addr))}
+      ${ell(r.contactName,null,'')}
+      ${ell(r.contactPhone,null,'')}
+      ${ell(r.bizType,null,'')}
+      ${ell(r.bizItem)}
       <td class="piv-l piv-wrapc">${_esc(r.email||'')}</td>
       <td>${canEdit ? `<button class="piv-act piv-del" onclick="event.stopPropagation();pivCoDelete('${r.id}')">삭제</button>` : ''}</td>
     </tr>`).join('');
@@ -41230,9 +41253,14 @@ function pivCoOpenModal(id){
   if(!_pivCanEdit()){ toast('수정 권한이 없습니다.'); return; }
   _pivCoEditId = id || null;
   const r = id ? (_pivCoRows.find(x=>x.id===id) || {}) : {};
+  // 새로 등록할 때는 세금계산서·현금영수증만 선택 가능. 이미 '고유번호증'으로 저장된 업체는 기존 종류가 유지되도록 그 항목만 임시로 보여준다.
+  const kindSel = document.getElementById('pivCoKind');
+  kindSel.querySelectorAll('option[data-legacy]').forEach(o=>o.remove());
+  if(r.kind==='고유번호증'){ const o = document.createElement('option'); o.value = '고유번호증'; o.textContent = '고유번호증(기존)'; o.dataset.legacy = '1'; kindSel.appendChild(o); }
   document.getElementById('pivCoModalTitle').textContent = id ? '🏢 업체 수정' : '🏢 업체 등록';
   _pivCoSet('Kind', r.kind || '사업자등록증');
   _pivCoSet('RegNo', r.regNo); _pivCoSet('Company', r.company); _pivCoSet('Ceo', r.ceo); _pivCoSet('Addr', r.addr);
+  _pivCoSet('ContactName', r.contactName); _pivCoSet('ContactPhone', r.contactPhone);
   _pivCoSet('BizType', r.bizType); _pivCoSet('BizItem', r.bizItem); _pivCoSet('Email', r.email);
   pivCoKindChanged();
   _pivCoSetMode(id ? 'view' : 'edit');
@@ -41270,7 +41298,7 @@ async function pivCoSave(){
   if(!_pivCanEdit()){ toast('수정 권한이 없습니다.'); return; }
   if(_pivCoMode==='view'){ toast('수정하려면 먼저 [수정하기]를 눌러주세요.'); return; }
   const g = _pivCoGet;
-  const rec = { kind:g('Kind'), regNo:g('RegNo'), company:g('Company'), ceo:g('Ceo'), addr:g('Addr'), bizType:g('BizType'), bizItem:g('BizItem'), email:g('Email') };
+  const rec = { kind:g('Kind'), regNo:g('RegNo'), company:g('Company'), ceo:g('Ceo'), addr:g('Addr'), bizType:g('BizType'), bizItem:g('BizItem'), email:g('Email'), contactName:g('ContactName'), contactPhone:g('ContactPhone') };
   if(!rec.regNo){ toast('등록번호를 입력하세요.'); return; }
   if(!rec.company){ toast('상호명을 입력하세요.'); return; }
   const btn = document.getElementById('pivCoSaveBtn');
