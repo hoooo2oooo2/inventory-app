@@ -1490,7 +1490,13 @@ html.mob-native #pc-items-wrap{max-height:none!important;}
 .cmb-qty-inp:focus{border-color:var(--brand);background:var(--bg);}
 .cmb-price-inp{width:56px;border:1px solid var(--bd);border-radius:6px;padding:3px 4px;font-size:11px;text-align:right;background:var(--bg2);color:var(--tx);outline:none;font-family:inherit;}
 .cmb-price-inp:focus{border-color:var(--brand);background:var(--bg);}
-.cmb-price-disp{display:inline-block;width:56px;text-align:right;padding:3px 4px;font-size:11px;color:var(--tx2);}
+.cmb-price-disp{display:inline-block;width:56px;text-align:right;padding:3px 4px;font-size:12px;font-weight:600;color:var(--tx);}
+.cmb-table thead th{color:var(--tx)!important;}
+.cmb-left-meta,.cmb-left-meta span{color:var(--tx);}
+.cmb-qty-inp::placeholder,.cmb-price-inp::placeholder{color:var(--tx2);opacity:1;}
+.cmb-meta-inp{width:100%;box-sizing:border-box;border:1px solid var(--bd);border-radius:6px;padding:3px 5px;font-size:11.5px;background:var(--bg2);color:var(--tx);outline:none;font-family:inherit;}
+.cmb-meta-inp.cd{font-family:ui-monospace,monospace;font-size:11px;min-width:104px;}
+.cmb-meta-inp:focus{border-color:var(--brand);background:var(--bg);}
 .cmb-price-edit-on{border-style:solid!important;border-color:var(--amber-600)!important;background:var(--amber-50)!important;color:var(--amber-600)!important;}
 .cmb-right{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px;}
 .cmb-sel,.cmb-saved{flex:1 1 0;min-width:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--bd);border-radius:12px;}
@@ -38647,8 +38653,8 @@ function cmbRenderList(){
     const rowCls = [st.checked?'cmb-on':'', isSS?'cmb-ss':''].filter(Boolean).join(' ');
     return `<tr class="${rowCls}" data-code="${_cmbEsc(p.code)}">
       <td style="text-align:center;"><input type="checkbox" ${st.checked?'checked':''} onchange="cmbCheck('${_cmbEsc(p.code)}',this.checked)"></td>
-      <td class="cmb-cd">${_cmbEsc(p.code)}</td>
-      <td class="cmb-nm">${_cmbEsc(p.name)}</td>
+      <td class="cmb-cd">${_cmbPriceEditMode ? `<input type="text" class="cmb-meta-inp cd" value="${_cmbEsc(p.code)}" maxlength="40" onchange="cmbEditMeta('${_cmbEsc(p.code)}','code',this.value)">` : _cmbEsc(p.code)}</td>
+      <td class="cmb-nm">${_cmbPriceEditMode ? `<input type="text" class="cmb-meta-inp" value="${_cmbEsc(p.name)}" maxlength="120" onchange="cmbEditMeta('${_cmbEsc(p.code)}','name',this.value)">` : _cmbEsc(p.name)}</td>
       <td>${p.box!=null?p.box:'—'}</td>
       <td>${arrCell}</td>
       <td>${supCell}</td>
@@ -38708,6 +38714,7 @@ function cmbUpdateCheckedCount(){
 let _cmbOverrides = {};   // code -> {arrival?, supply?} (수정된 값만)
 let _cmbExtra = [];       // 사용자가 추가한 제품 [{code,name,box,arrival,supply}]
 let _cmbDeleted = [];     // 삭제(숨김) 처리된 기본 제품 코드 목록
+let _cmbMeta = {};        // 원래(기본) 코드 -> {code?, name?} (코드·상품명을 고친 기본 제품). 추가 제품은 _cmbExtra 를 직접 고침
 let _cmbEditsLoaded = false;
 let _cmbPriceEditMode = false; // true인 동안만 표에서 한국단가/공급가 직접 수정 가능
 
@@ -38724,21 +38731,26 @@ function cmbTogglePriceEdit(){
 
 function cmbRebuildProducts(){
   const delSet = new Set(_cmbDeleted);
-  const base = COMBO_RAW.filter(r=>!delSet.has(r[0])).map(r=>({ code:r[0], name:r[1], box:r[2], arrival:r[3], supply:r[4] }));
+  const base = COMBO_RAW.filter(r=>!delSet.has(r[0])).map(r=>{
+    const m = _cmbMeta[r[0]];   // 코드·상품명을 고친 제품 — p.orig(원래 코드)로 단가보정·삭제 목록과 계속 연결
+    return { code:(m&&m.code)||r[0], orig:r[0], name:(m&&m.name)||r[1], box:r[2], arrival:r[3], supply:r[4] };
+  });
   const extra = _cmbExtra.map(r=>({ code:r.code, name:r.name, box:r.box, arrival:r.arrival, supply:r.supply }));
   COMBO_PRODUCTS = base.concat(extra);
   COMBO_PRODUCTS.forEach(p=>{
-    const ov = _cmbOverrides[p.code];
+    const ov = _cmbOverrides[p.orig||p.code];
     if(ov){ if(ov.arrival!=null) p.arrival=ov.arrival; if(ov.supply!=null) p.supply=ov.supply; }
   });
 }
 
 async function cmbLoadProductEdits(){
-  const [ov, extra, del] = await Promise.all([
+  const [ov, extra, del, meta] = await Promise.all([
     cloudKvLoad('combo_price_overrides'),
     cloudKvLoad('combo_extra_products'),
-    cloudKvLoad('combo_deleted_codes')
+    cloudKvLoad('combo_deleted_codes'),
+    cloudKvLoad('combo_meta_overrides')
   ]);
+  _cmbMeta = (meta && typeof meta==='object' && !Array.isArray(meta)) ? meta : {};
   _cmbOverrides = (ov && typeof ov==='object' && !Array.isArray(ov)) ? ov : {};
   _cmbExtra = Array.isArray(extra) ? extra : [];
   _cmbDeleted = Array.isArray(del) ? del : [];
@@ -38753,7 +38765,8 @@ async function cmbEditPrice(code, field, val){
   if(val!=='' && (isNaN(n) || n<0)){ toast('올바른 숫자를 입력하세요.'); cmbRenderList(); return; }
   const p = COMBO_PRODUCTS.find(x=>x.code===code); if(!p) return;
   p[field] = n;
-  _cmbOverrides[code] = { ..._cmbOverrides[code], [field]: n };
+  const ovKey = p.orig||code;   // 코드를 고친 기본 제품은 원래 코드 기준으로 보정값 저장
+  _cmbOverrides[ovKey] = { ..._cmbOverrides[ovKey], [field]: n };
   await cloudKvSave('combo_price_overrides', _cmbOverrides);
   await cmbSyncItemPrice(code, p);
   cmbRenderList();
@@ -38835,13 +38848,14 @@ async function cmbHandleUpload(e){
     const box = _n(r[2]), arrival = _n(r[3]), supply = _n(r[4]);
     const existing = COMBO_PRODUCTS.find(p=>p.code===code);
     if(existing){
-      const ov = {..._cmbOverrides[code]};
+      const ovKey = existing.orig||code;
+      const ov = {..._cmbOverrides[ovKey]};
       let changed = false;
       // 빈칸은 '단가 지움'으로 보고 0 저장 (null은 보정값에서 무시되어 지운 값이 되살아나므로). 기존 빈값/0은 같은 값으로 취급
       const newArr = arrival==null ? 0 : arrival, newSup = supply==null ? 0 : supply;
       if(newArr!==(existing.arrival||0)){ ov.arrival = newArr; changed = true; if(newArr===0) cleared++; }
       if(newSup!==(existing.supply||0)){ ov.supply = newSup; changed = true; if(newSup===0) cleared++; }
-      if(changed){ _cmbOverrides[code] = ov; updated++; changedCodes.push(code); }
+      if(changed){ _cmbOverrides[ovKey] = ov; updated++; changedCodes.push(code); }
       else unchanged++;
     } else {
       _cmbExtra.push({ code, name, box, arrival, supply });
@@ -38866,6 +38880,58 @@ async function cmbHandleUpload(e){
   cmbRenderUploadMeta();
   cmbRenderList();
   toast(`엑셀 반영 완료 — 신규 ${added}건 · 수정 ${updated}건`);
+}
+
+// 단가수정 모드에서 코드·상품명 직접 수정 — 기본 제품은 combo_meta_overrides(원래 코드 기준), 추가 제품은 combo_extra_products 를 고친다.
+// 이미 저장된 세트·선택 리스트에는 영향 없음(그때 기록 그대로). 저장 전 최신본을 다시 읽어 내 항목만 바꿔 동시 저장 레이스를 피한다.
+let _cmbMetaBusy = false;
+async function cmbEditMeta(code, field, val){
+  if(!_cmbIsPriceAdmin()){ toast('코드·상품명 수정은 관리자 계정만 가능합니다.'); cmbRenderList(); return; }
+  if(_cmbMetaBusy){ cmbRenderList(); return; }
+  const p = COMBO_PRODUCTS.find(x=>x.code===code); if(!p){ cmbRenderList(); return; }
+  const v = String(val==null?'':val).trim();
+  if(field==='name'){
+    if(!v){ toast('상품명은 비울 수 없습니다.'); cmbRenderList(); return; }
+    if(v===p.name) return;
+  } else if(field==='code'){
+    if(!v){ toast('코드는 비울 수 없습니다.'); cmbRenderList(); return; }
+    if(!/^[^\s'"\\<>&]+$/.test(v)){ toast('코드에는 공백·따옴표·특수문자(\\ < > &)를 쓸 수 없습니다.'); cmbRenderList(); return; }
+    if(v===p.code) return;
+    if(COMBO_PRODUCTS.some(x=>x.code===v) || COMBO_RAW.some(r=>r[0]===v)){ toast('이미 있는 코드입니다: '+v); cmbRenderList(); return; }
+  } else return;
+  _cmbMetaBusy = true;
+  try{
+    const oldCode = p.code;
+    if(p.orig){
+      const cur = await cloudKvLoad('combo_meta_overrides');
+      const meta = (cur && typeof cur==='object' && !Array.isArray(cur)) ? cur : {..._cmbMeta};
+      meta[p.orig] = { ...meta[p.orig], [field]: v };
+      await cloudKvSave('combo_meta_overrides', meta);
+      _cmbMeta = meta;
+    } else {
+      const cur = await cloudKvLoad('combo_extra_products');
+      const arr = Array.isArray(cur) ? cur : _cmbExtra.slice();
+      const i = arr.findIndex(x=>x.code===oldCode);
+      if(i<0){ toast('추가 제품 목록에서 찾지 못했습니다. 새로고침 후 다시 시도하세요.'); cmbRenderList(); return; }
+      arr[i] = { ...arr[i], [field]: v };
+      await cloudKvSave('combo_extra_products', arr);
+      _cmbExtra = arr;
+      if(field==='code' && _cmbOverrides[oldCode]){   // 추가 제품은 단가 보정값이 코드 기준이라 함께 옮김
+        const curOv = await cloudKvLoad('combo_price_overrides');
+        const ovs = (curOv && typeof curOv==='object' && !Array.isArray(curOv)) ? curOv : {..._cmbOverrides};
+        if(ovs[oldCode]){ ovs[v] = ovs[oldCode]; delete ovs[oldCode]; await cloudKvSave('combo_price_overrides', ovs); }
+        _cmbOverrides = ovs;
+      }
+    }
+    if(field==='code' && _cmbState[oldCode]){ _cmbState[v] = _cmbState[oldCode]; delete _cmbState[oldCode]; }
+    cmbRebuildProducts();
+    cmbRenderList();
+    toast(field==='code' ? '코드를 수정했습니다.' : '상품명을 수정했습니다.');
+  }catch(e){
+    console.warn('조합계산기 코드·상품명 수정 실패', e);
+    toast('수정 실패: 잠시 뒤 다시 시도하세요.');
+    cmbRenderList();
+  }finally{ _cmbMetaBusy = false; }
 }
 
 function cmbAddProdOpen(){
@@ -38897,12 +38963,13 @@ async function cmbDeleteProduct(code){
   if(!_cmbIsPriceAdmin()){ toast('제품 삭제는 관리자 계정만 가능합니다.'); return; }
   const p = COMBO_PRODUCTS.find(x=>x.code===code); if(!p) return;
   if(!confirm(`[${p.code}] ${p.name} 제품을 목록에서 삭제할까요?\n(이미 저장된 세트·리스트에는 영향 없음)`)) return;
-  const isExtra = _cmbExtra.some(x=>x.code===code);
+  const isExtra = !p.orig && _cmbExtra.some(x=>x.code===code);
   if(isExtra){
     _cmbExtra = _cmbExtra.filter(x=>x.code!==code);
     await cloudKvSave('combo_extra_products', _cmbExtra);
   } else {
-    if(!_cmbDeleted.includes(code)) _cmbDeleted.push(code);
+    const delKey = p.orig||code;
+    if(!_cmbDeleted.includes(delKey)) _cmbDeleted.push(delKey);
     await cloudKvSave('combo_deleted_codes', _cmbDeleted);
   }
   delete _cmbState[code];
