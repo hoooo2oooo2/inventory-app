@@ -1481,7 +1481,7 @@ html.mob-native #pc-items-wrap{max-height:none!important;}
 .cmb-table thead th{position:sticky;top:0;background:var(--bg2);z-index:2;padding:7px 6px;text-align:right;border-bottom:1px solid var(--tbl-head-line);font-weight:700;color:var(--tx2);font-size:10.5px;white-space:nowrap;}
 .cmb-table tbody td{padding:5px 6px;text-align:right;border-bottom:1px solid var(--tbl-line);color:var(--tx);white-space:nowrap;}
 .cmb-table tbody td.cmb-nm{text-align:left;white-space:normal;word-break:break-all;line-height:1.3;color:var(--tx);}
-.cmb-table tbody td.cmb-cd{text-align:left;font-size:10.5px;color:var(--tx2);font-family:ui-monospace,monospace;}
+.cmb-table tbody td.cmb-cd{text-align:left;font-size:11px;color:var(--tx);font-family:ui-monospace,monospace;}
 .cmb-table tbody tr:hover{background:var(--bg2);}
 .cmb-table tbody tr.cmb-on{background:var(--brand-50);}
 .cmb-table tbody tr.cmb-ss{background:var(--etc-e0f7ff);}
@@ -1845,6 +1845,7 @@ html.mob-native #pc-items-wrap{max-height:none!important;}
 .piv-table td.piv-l{text-align:left;}
 .piv-table.piv-co{table-layout:fixed;}   /* 업체등록 표: 칸 폭 고정 — 가로 스크롤 없이 한 화면에, 넘치는 글은 …처리 */
 .piv-table.piv-co td .piv-ell{max-width:100%;}
+.piv-table.piv-co tbody td{height:50px;overflow:hidden;padding-left:5px;padding-right:5px;}   /* 모든 행 높이 동일(줄바꿈 없음) */
 .piv-table td.piv-r{text-align:right;font-variant-numeric:tabular-nums;}
 .piv-table td.piv-wrapc{white-space:normal;overflow-wrap:anywhere;word-break:keep-all;min-width:56px;line-height:1.45;}  /* 가로 스크롤 대신 글이 길면 칸 안에서 줄바꿈하며 칸이 늘어남 */
 .piv-table td.piv-wrapc.piv-wide{min-width:100px;}
@@ -1956,6 +1957,7 @@ html.mob-native #pc-items-wrap{max-height:none!important;}
 .piv-badge.piv-rc-tax{background:var(--blue-100);color:var(--blue-700);}
 .piv-badge.piv-rc-cash{background:var(--violet-600);color:#fff;}
 .piv-sub{display:block;font-size:10.5px;color:var(--tx2);margin-top:2px;}
+.piv-sub.piv-regdate{font-size:11px;color:var(--tx);font-variant-numeric:tabular-nums;white-space:nowrap;}
 .piv-act{border:1px solid var(--bd);background:var(--bg);border-radius:6px;padding:2px 8px;font-size:11px;color:var(--tx2);cursor:pointer;font-family:inherit;}
 .piv-act:hover{border-color:var(--brand);color:var(--brand);}
 .piv-act.piv-del:hover{border-color:var(--red-600);color:var(--red-600);}
@@ -40676,26 +40678,20 @@ function _pivStaffColor(name, rows){
 function _pivMarginRate(r){ const a=Number(r.amount)||0; if(r.margin==null || r.margin==='') return '-'; return a>0 ? ((Number(r.margin)||0)/a*100).toFixed(1)+'%' : '-'; }
 // ── 업체 등급 — 거래 횟수·금액 기준. 저장하지 않고 화면을 그릴 때마다 계산만 한다(데이터 변경 없음) ──
 // 집계: 세금계산서(현금영수증 제외)·발급취소 제외, 유효한 사업자번호(10자리)별 누적 거래 횟수·금액.
-// 등급은 거래 횟수와 누적 금액을 둘 다 충족해야 오른다 (위에서부터 먼저 맞는 것):
-//   VIP  = 10회 이상 + 누적 1,000만원 이상
-//   골드 = 5회 이상 + 누적 500만원 이상
-//   주목 = 누적 500만원 이상인데 횟수가 5회 미만 (이력은 적은데 금액이 큰 업체 — 별도 관리용)
-//   실버 = 2회 이상 + 누적 100만원 이상
-//   신규 = 1회 거래 / 일반 = 2회 이상이지만 누적 100만원 미만
+// 2026-12-02 개편 — 일반·골드·VIP 3등급, 거래 횟수와 무관하게 누적 금액만으로 판정:
+//   VIP  = 누적 1,000만원 이상
+//   골드 = 누적 500만원 이상 ~ 1,000만원 미만
+//   일반 = 누적 0 ~ 500만원 미만
 const PIV_GRADE_RULES = {
-  silver:{n:2,  amt:1000000},
-  gold:  {n:5,  amt:5000000},
-  vip:   {n:10, amt:10000000},
-  big:   {amt:5000000}          // '주목' 금액 기준(횟수는 골드 미만일 때)
+  gold:  {n:0, amt:5000000},
+  vip:   {n:0, amt:10000000}
 };
-const PIV_GRADE_LABEL = {new:'신규', plain:'일반', silver:'실버', gold:'골드', vip:'VIP', big:'주목'};
+const PIV_GRADE_LABEL = {plain:'일반', gold:'골드', vip:'VIP'};
 function _pivGradeOf(n, sum){
   const R = PIV_GRADE_RULES;
-  if(n>=R.vip.n && sum>=R.vip.amt) return 'vip';
-  if(n>=R.gold.n && sum>=R.gold.amt) return 'gold';
-  if(sum>=R.big.amt) return 'big';
-  if(n>=R.silver.n && sum>=R.silver.amt) return 'silver';
-  return n>=2 ? 'plain' : 'new';
+  if(sum>=R.vip.amt) return 'vip';
+  if(sum>=R.gold.amt) return 'gold';
+  return 'plain';
 }
 function _pivBuildGrades(rows){
   const map = new Map();
@@ -40730,20 +40726,17 @@ function _pivRowGradeCls(r, gm){
 function _pivGradeBadge(g){
   if(!g) return '';
   const R = PIV_GRADE_RULES;
-  const next = (g.cls==='new' || g.cls==='plain') ? _pivGradeNeed(g,'실버',R.silver)
-    : g.cls==='silver' ? _pivGradeNeed(g,'골드',R.gold)
-    : g.cls==='big' ? _pivGradeNeed(g,'골드',R.gold)
+  const next = g.cls==='plain' ? _pivGradeNeed(g,'골드',R.gold)
     : g.cls==='gold' ? _pivGradeNeed(g,'VIP',R.vip) : '';
   const tip = `누적 ${g.n}회 · ${_pivNum(g.sum)}원`
     + (g.first ? `\n첫 거래 ${g.first}` : '') + (g.last ? ` · 마지막 거래 ${g.last}` : '')
-    + (g.cls==='big' ? `\n※ 거래 횟수는 적지만 누적 ${_pivNum(R.big.amt)}원 이상 — 별도 관리` : '')
     + (next ? `\n${next}` : '');
   return `<span class="piv-badge piv-gr piv-gr-${g.cls}" title="${_esc(tip)}">${g.label}</span>`
     + (g.late ? `<span class="piv-gr-warn" title="${_esc('입금예정일이 지난 미입금 '+g.late+'건')}">⚠</span>` : '');
 }
 // ── 등급 헤더 필터 — 발행 목록('inv')·업체등록 목록('co') 각각 따로 기억. '' = 전체 ──
 let _pivGradeFilter = '', _pivCoGradeFilter = '';
-const PIV_GRADE_ORDER = ['vip','gold','big','silver','plain','new'];
+const PIV_GRADE_ORDER = ['vip','gold','plain'];
 let _pivGrMenuBound = false;
 function pivGradeClose(){ document.getElementById('pivGrMenu')?.remove(); }
 function pivGradeMenu(ev, which){
@@ -41314,6 +41307,13 @@ function _pivAddrShort(a){
   }
   return i>=t.length ? out.join(' ') : out.join(' ')+'…';
 }
+// 등록일자 — 종류 칸 아래에 작게 표시(기존 '자동등록' 문구 자리). 등록 시각(createdAt)이 없는 옛 업체는 비워 둠
+function _pivCoRegDate(r){
+  const t = r && r.createdAt ? new Date(r.createdAt) : null;
+  if(!t || isNaN(t.getTime())) return '';
+  const tip = '등록일자' + (r.source==='auto' ? ' (계산서 등록 중 자동 저장된 업체 — 내용을 확인해 주세요, 수정하면 확인 완료로 바뀝니다)' : '');
+  return `<span class="piv-sub piv-regdate" title="${_esc(tip)}">${_pivYmd(t)}</span>`;
+}
 function _pivCoFiltered(){
   const q = (document.getElementById('pivCoSearch')?.value || '').trim().toLowerCase();
   let gm = null;
@@ -41349,17 +41349,17 @@ function pivCoRender(){
     let gm = null;   // 등급은 세금계산서 발행 내역으로 계산 — 아직 못 불러왔거나 실패하면 등급 칸만 비움
     try{ if(_pivLoaded) gm = _pivBuildGrades(_pivRows); }catch(e){ console.warn('업체 등급 계산 실패 — 등급 칸만 비웁니다', e); }
     tb.innerHTML = page.map(r=>`<tr class="${canEdit?'piv-click':''}" ${canEdit?`onclick="pivCoOpenModal('${r.id}')"`:''}>
-      <td><span class="piv-badge piv-type">${_esc(_pivCoKindLabel(r.kind))}</span>${r.source==='auto'?'<span class="piv-sub" title="계산서 등록 중 직원이 입력한 내용으로 자동 저장된 업체입니다 — 내용을 확인해 주세요(수정하면 표시가 사라집니다)">🆕 자동등록</span>':''}</td>
+      <td><span class="piv-badge piv-type">${_esc(_pivCoKindLabel(r.kind))}</span>${_pivCoRegDate(r)}</td>
       <td>${_esc(r.regNo||'')}</td>
       <td>${_pivGradeBadge(gm && gm.get(_pivDigits(r.regNo)))}</td>
-      <td class="piv-l piv-wrapc" style="font-weight:600;">${_esc(r.company||'')}</td>
+      <td class="piv-l" style="font-weight:600;"><div class="piv-ell" title="${_esc(r.company||'')}">${_esc(r.company||'')}</div></td>
       ${ell(r.ceo,null,'')}
       ${ell(r.addr,_pivAddrShort(r.addr))}
       ${ell(r.contactName,null,'')}
       ${ell(r.contactPhone,null,'')}
       ${ell(r.bizType,null,'')}
       ${ell(r.bizItem)}
-      <td class="piv-l piv-wrapc">${_esc(r.email||'')}</td>
+      <td class="piv-l"><div class="piv-ell" title="${_esc(r.email||'')}">${_esc(r.email||'')}</div></td>
       <td>${canEdit ? `<button class="piv-act piv-del" onclick="event.stopPropagation();pivCoDelete('${r.id}')">삭제</button>` : ''}</td>
     </tr>`).join('');
   }
