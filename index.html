@@ -14651,11 +14651,13 @@ let _trkKeyBusy=false;
 async function _trkKeyCall(body){
   const { data, error } = await sb.functions.invoke('sweettracker-key', { body });
   if(error || !data || !data.ok){
-    let msg='';
-    try{ if(error && error.context && typeof error.context.json==='function'){ const j=await error.context.json(); msg=(j&&j.error)||''; } }catch{}
+    let msg='', st=0;
+    try{ st = (error && error.context && error.context.status) || 0; }catch{}
+    try{ if(error && error.context && typeof error.context.json==='function'){ const j=await error.context.json(); msg=(j&&(j.error||j.message))||''; } }catch{}
     if(!msg && data && data.error) msg=data.error;
-    if(!msg && error && error.context && error.context.status===404) msg='서버 함수(sweettracker-key)가 아직 설치되지 않았어요. 관리자 설정이 필요합니다.';
-    throw new Error(msg||'잠시 뒤 다시 시도해 주세요.');
+    if(st===404 || /not\s*found/i.test(msg)) msg='서버 함수(sweettracker-key)가 아직 배포되지 않았어요. Supabase에 함수 배포와 app-secrets.sql 실행이 필요합니다.';
+    else if(!msg && !st) msg='서버에 연결하지 못했어요. 함수가 배포됐는지·인터넷 연결을 확인해 주세요.';
+    throw new Error(msg||('요청에 실패했어요 (코드 '+st+').'));
   }
   return data;
 }
