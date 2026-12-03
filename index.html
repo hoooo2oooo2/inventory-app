@@ -1935,6 +1935,10 @@ html.mob-native #pc-items-wrap{max-height:none!important;}
 .piv-badge.piv-tt-마을사업{background:var(--red-100);color:var(--red-700);}
 .piv-badge.piv-req{background:var(--etc-e0e7ff);color:var(--etc-3730a3);}
 .piv-badge.piv-type{background:var(--blue-50);color:var(--blue-600);}
+/* 업체등록 종류별 색: 세금계산서=파랑 · 현금영수증=분홍 · 고유번호증=주황 */
+.piv-badge.piv-ck-tax{background:var(--blue-100);color:var(--blue-700);}
+.piv-badge.piv-ck-cash{background:var(--pink-100);color:var(--pink-700);}
+.piv-badge.piv-ck-uniq{background:var(--orange-100);color:var(--orange-700);}
 /* 업체 등급 배지 — 배경·글자색을 짝으로 고정(다크모드 대비) */
 .piv-badge.piv-gr{padding:2px 7px;cursor:help;}
 .piv-badge.piv-gr-new{background:var(--green-100);color:var(--green-700);}
@@ -5537,7 +5541,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
       <div class="field"><label>종목</label><input type="text" id="pivCoBizItem" autocomplete="off"></div>
       <div class="field piv-span2"><label>이메일</label><input type="text" id="pivCoEmail" autocomplete="off"></div>
       <div class="field"><label>담당자 이름</label><input type="text" id="pivCoContactName" autocomplete="off"></div>
-      <div class="field"><label>담당자 연락처</label><input type="text" id="pivCoContactPhone" autocomplete="off" inputmode="tel"></div>
+      <div class="field"><label>담당자 연락처</label><input type="text" id="pivCoContactPhone" autocomplete="off" inputmode="tel" placeholder="숫자만 입력 (자동 - 표시)" oninput="pivCoPhoneInput(this)"></div>
     </div>
     <div class="piv-hint" id="pivCoKindHint" style="margin-top:6px;"></div>
     <div class="ma"><button class="btn" id="pivCoEditBtn" onclick="pivCoEnterEdit()">수정하기</button>
@@ -41295,6 +41299,36 @@ function pivDelete(id){
 // ───────────────── 업체등록 ─────────────────
 // 종류 표시 이름 — 저장값 '사업자등록증'은 화면에서 '세금계산서'로 표시(저장된 데이터는 바꾸지 않음)
 function _pivCoKindLabel(k){ return k==='사업자등록증' ? '세금계산서' : (k||''); }
+function _pivCoKindCls(k){ return k==='현금영수증' ? 'piv-ck-cash' : k==='고유번호증' ? 'piv-ck-uniq' : 'piv-ck-tax'; }
+// 연락처 자동 하이픈: 숫자만 입력하면 지역번호(02·031·051…)·휴대폰(010)·대표번호(1588)·050x를 구분해 - 를 넣는다.
+//  숫자·-·공백 외의 글자(내선·괄호·여러 번호 등)가 섞여 있으면 사용자가 쓴 그대로 둔다.
+function _pivFmtPhone(raw){
+  const s = String(raw||'');
+  if(!/^[\d\-\s]*$/.test(s)) return s;
+  const d = s.replace(/\D/g,'');
+  if(!d) return '';
+  if(d[0]!=='0'){                                   // 1588·1577 등 대표번호 8자리
+    if(d.length>8) return s;
+    return d.length<=4 ? d : d.slice(0,4)+'-'+d.slice(4);
+  }
+  const p = d.startsWith('02') ? 2 : (d.startsWith('050') && d.length>=4 ? 4 : 3);   // 서울 02 / 안심번호 050x / 그 외 3자리(010·031·051·070…)
+  const max = p===4 ? 12 : 11;
+  if(d.length>max) return s;                        // 자리수를 넘으면 건드리지 않음(잘못된 입력 확인용)
+  const pre = d.slice(0,p), r = d.slice(p);
+  if(!r) return pre;
+  const mid = r.length<=3 ? r : (r.length<=7 ? r.slice(0,3)+'-'+r.slice(3) : r.slice(0,4)+'-'+r.slice(4));
+  return pre+'-'+mid;
+}
+function pivCoPhoneInput(el){
+  const v = el.value, pos = el.selectionStart;
+  const f = _pivFmtPhone(v);
+  if(f===v) return;
+  const digitsBefore = v.slice(0,pos==null?v.length:pos).replace(/\D/g,'').length;   // 커서 앞 숫자 개수를 기억했다가 같은 위치로 복원
+  el.value = f;
+  let n = 0, i = 0;
+  while(i<f.length && n<digitsBefore){ if(/\d/.test(f[i])) n++; i++; }
+  try{ el.setSelectionRange(i,i); }catch(e){}
+}
 // 주소는 '구'(없으면 시·군)까지만 보여주고 나머지는 …처리. 전체 주소는 마우스를 올리면 표시.
 //  예) 부산광역시 동래구 금강로 69 → 부산광역시 동래구…  /  충청남도 홍성군 장곡면 … → 충청남도 홍성군…
 function _pivAddrShort(a){
@@ -41351,7 +41385,7 @@ function pivCoRender(){
     let gm = null;   // 등급은 세금계산서 발행 내역으로 계산 — 아직 못 불러왔거나 실패하면 등급 칸만 비움
     try{ if(_pivLoaded) gm = _pivBuildGrades(_pivRows); }catch(e){ console.warn('업체 등급 계산 실패 — 등급 칸만 비웁니다', e); }
     tb.innerHTML = page.map(r=>`<tr class="${canEdit?'piv-click':''}" ${canEdit?`onclick="pivCoOpenModal('${r.id}')"`:''}>
-      <td><span class="piv-badge piv-type">${_esc(_pivCoKindLabel(r.kind))}</span>${_pivCoRegDate(r)}</td>
+      <td><span class="piv-badge piv-type ${_pivCoKindCls(r.kind)}">${_esc(_pivCoKindLabel(r.kind))}</span>${_pivCoRegDate(r)}</td>
       <td>${_esc(r.regNo||'')}</td>
       <td>${_pivGradeBadge(gm && gm.get(_pivDigits(r.regNo)))}</td>
       <td class="piv-l" style="font-weight:600;"><div class="piv-ell" title="${_esc(r.company||'')}">${_esc(r.company||'')}</div></td>
@@ -41441,7 +41475,7 @@ async function pivCoSave(){
   if(!_pivCanEdit()){ toast('수정 권한이 없습니다.'); return; }
   if(_pivCoMode==='view'){ toast('수정하려면 먼저 [수정하기]를 눌러주세요.'); return; }
   const g = _pivCoGet;
-  const rec = { kind:g('Kind'), regNo:g('RegNo'), company:g('Company'), ceo:g('Ceo'), addr:g('Addr'), bizType:g('BizType'), bizItem:g('BizItem'), email:g('Email'), contactName:g('ContactName'), contactPhone:g('ContactPhone') };
+  const rec = { kind:g('Kind'), regNo:g('RegNo'), company:g('Company'), ceo:g('Ceo'), addr:g('Addr'), bizType:g('BizType'), bizItem:g('BizItem'), email:g('Email'), contactName:g('ContactName'), contactPhone:_pivFmtPhone(g('ContactPhone')) };
   if(!rec.regNo){ toast('등록번호를 입력하세요.'); return; }
   if(!rec.company){ toast('상호명을 입력하세요.'); return; }
   const btn = document.getElementById('pivCoSaveBtn');
