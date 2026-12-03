@@ -10876,7 +10876,7 @@ function _wcLocal(ds){ const [y,m,d]=ds.split('-').map(Number); return new Date(
 function _wcKor(ds){ const d=_wcLocal(ds), h=WC_HOLIDAYS[ds]; return `${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일${h?' · '+h:''}`; }
 function _wcId(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
 function _wcEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-function _wcTKey(ym){ return 'wc_admin_t_'+ym; }
+function _wcTKey(ym){ return _wcPfx()+'t_'+ym; }
 function _wcAddMonth(ym,delta){ const [y,m]=ym.split('-').map(Number); const d=new Date(y,m-1+delta,1); return d.getFullYear()+'-'+_wcPad(d.getMonth()+1); }
 function _wcFixedFor(ds){ const dow=_wcLocal(ds).getDay(); if(dow===0||dow===6) return []; return _wc.fixed.filter(f=>f.startDate<=ds && !(f.endDate && ds>=f.endDate)); }   // 고정 업무는 평일만, 등록일 이후 매일 (endDate=삭제한 날: 그 날부터 안 보임, 이전 날짜 기록은 유지)
 function _wcTasks(ds){ return ((_wc.mon[ds.slice(0,7)]||{})[ds])||[]; }
@@ -10891,7 +10891,9 @@ function _wcLite(){
 }
 function _wcAllowed(){ return _isAdminUser()||_wcLite(); }
 function _wcUPrefix(){ const u=window.__CURRENT_USER; return 'wc_u_'+(u?u.username:'anon')+'_'; }
-function _wcNotesKind(){ return _isAdminUser()?WC_NOTES_KIND:(_wcUPrefix()+'notes'); }
+function _wcPfx(){ return _isAdminUser()?'wc_admin_':_wcUPrefix(); }   // 저장 키 앞부분: admin='wc_admin_' / 제한 계정='wc_u_<아이디>_'
+function _wcNotesKind(){ return _wcPfx()+'notes'; }
+function _wcFixedKind(){ return _wcPfx()+'fixed'; }
 // 다른 사람 데이터(wc_admin_* / 남의 wc_u_*)는 이 계정에서 읽지도 쓰지도 못하게 막는 안전장치
 function _wcKindOk(kind){
   if(/^wc_admin_/.test(kind)) return _isAdminUser();
@@ -10910,7 +10912,7 @@ async function _wcLoadKind(kind, dflt){
   return d===null ? dflt() : d;
 }
 async function wcEnsureMonths(yms){
-  if(!_isAdminUser()) return;   // 할 일 데이터(wc_admin_t_*)는 관리자만
+  if(!_wcAllowed()) return;
   for(const ym of yms){
     if(_wc.mon[ym]!==undefined) continue;
     try{ const d=await _wcLoadKind(_wcTKey(ym), ()=>({})); _wc.mon[ym]=(d&&typeof d==='object'&&!Array.isArray(d))?d:{}; }
@@ -10918,12 +10920,8 @@ async function wcEnsureMonths(yms){
   }
 }
 async function wcLoadMeta(){
-  if(!_isAdminUser()){   // 제한 계정: 본인 메모만 불러옴
-    try{ _wc.notes=await _wcLoadKind(_wcNotesKind(),()=>({})); }catch(e){ _wc.err=true; }
-    if(!_wc.notes||typeof _wc.notes!=='object'||Array.isArray(_wc.notes)) _wc.notes={};
-    return;
-  }
-  const defs=[[WC_FIXED_KIND,'fixed',()=>[]],[WC_NOTES_KIND,'notes',()=>({})],[WC_REPORTS_KIND,'reports',()=>({})],[WC_LUNCH_KIND,'lunch',()=>({price:8000,lunch:{}})]];
+  const defs=[[_wcFixedKind(),'fixed',()=>[]],[_wcNotesKind(),'notes',()=>({})]];
+  if(_isAdminUser()) defs.push([WC_REPORTS_KIND,'reports',()=>({})],[WC_LUNCH_KIND,'lunch',()=>({price:8000,lunch:{}})]);   // 업무보고서·점심금액은 관리자만
   for(const [k,f,d] of defs){ try{ _wc[f]=await _wcLoadKind(k,d); }catch(e){ _wc.err=true; } }
   if(!Array.isArray(_wc.fixed)) _wc.fixed=[];
   if(!_wc.lunch||typeof _wc.lunch!=='object') _wc.lunch={price:8000,lunch:{}};
@@ -10946,26 +10944,26 @@ async function _wcMutate(kind, get, set, fn, dflt){
 }
 const _wcMonOps=(ym)=>[ _wcTKey(ym), ()=>_wc.mon[ym]||{}, v=>{ _wc.mon[ym]=v; }, ()=>({}) ];
 function wcMutMonth(ym,fn){ const [k,g,s,d]=_wcMonOps(ym); return _wcMutate(k,g,s,fn,d); }
-function wcMutFixed(fn){ return _wcMutate(WC_FIXED_KIND,()=>_wc.fixed,v=>{_wc.fixed=Array.isArray(v)?v:[];},fn,()=>[]); }
+function wcMutFixed(fn){ return _wcMutate(_wcFixedKind(),()=>_wc.fixed,v=>{_wc.fixed=Array.isArray(v)?v:[];},fn,()=>[]); }
 function wcMutNotes(fn){ return _wcMutate(_wcNotesKind(),()=>_wc.notes,v=>{_wc.notes=v||{};},fn,()=>({})); }
 function wcMutReports(fn){ return _wcMutate(WC_REPORTS_KIND,()=>_wc.reports,v=>{_wc.reports=v||{};},fn,()=>({})); }
 function wcMutLunch(fn){ return _wcMutate(WC_LUNCH_KIND,()=>_wc.lunch,v=>{_wc.lunch=v||{price:8000,lunch:{}};if(!_wc.lunch.lunch)_wc.lunch.lunch={};},fn,()=>({price:8000,lunch:{}})); }
 
 // 다른 PC에서 바뀐 것 반영 (버전 한 번에 조회 → 바뀐 것만 다시 받음)
 async function wcRefresh(){
-  const lite=!_isAdminUser(), NK=_wcNotesKind();
-  const kinds=lite?[NK]:[WC_FIXED_KIND,WC_NOTES_KIND,WC_REPORTS_KIND,WC_LUNCH_KIND,...Object.keys(_wc.mon).map(_wcTKey)];
+  const NK=_wcNotesKind(), FK=_wcFixedKind(), TP=_wcPfx()+'t_';
+  const kinds=[FK,NK,...(_isAdminUser()?[WC_REPORTS_KIND,WC_LUNCH_KIND]:[]),...Object.keys(_wc.mon).map(_wcTKey)];
   const vs=await cloudKvVersions(kinds); if(vs===undefined) return;
   let changed=false;
   for(const k of kinds){
     const nv=vs[k]===undefined?null:vs[k];
     if(nv===(_wc.ver[k]===undefined?null:_wc.ver[k]) && _wc.ver[k]!==undefined) continue;
     try{
-      if(k===WC_FIXED_KIND){ _wc.fixed=await _wcLoadKind(k,()=>[]); }
+      if(k===FK){ _wc.fixed=await _wcLoadKind(k,()=>[]); }
       else if(k===NK){ _wc.notes=await _wcLoadKind(k,()=>({})); }
       else if(k===WC_REPORTS_KIND){ _wc.reports=await _wcLoadKind(k,()=>({})); }
       else if(k===WC_LUNCH_KIND){ _wc.lunch=await _wcLoadKind(k,()=>({price:8000,lunch:{}})); if(!_wc.lunch.lunch)_wc.lunch.lunch={}; }
-      else { const ym=k.slice('wc_admin_t_'.length); _wc.mon[ym]=await _wcLoadKind(k,()=>({})); }
+      else { const ym=k.slice(TP.length); _wc.mon[ym]=await _wcLoadKind(k,()=>({})); }
       changed=true;
     }catch(e){}
   }
@@ -10985,8 +10983,7 @@ function wcSync(){
   _wc.owner=who;
   fab.style.display=ok?'flex':'none';
   if(!ok){ document.getElementById('wcPop')?.classList.remove('open'); return; }
-  const lite=_wcLite();   // 제한 계정은 알림·가져오기 버튼을 숨김
-  ['wcBellBtn','wcImpBtn'].forEach(id=>{ const b=document.getElementById(id); if(b) b.style.display=lite?'none':''; });
+  const imp=document.getElementById('wcImpBtn'); if(imp) imp.style.display=_wcLite()?'none':'';   // 기존 프로그램 파일 가져오기는 관리자만
   if(!_wc.booted){ _wc.booted=true; setTimeout(wcBoot,1500); }
 }
 async function wcBoot(){
@@ -11009,14 +11006,16 @@ async function wcToggle(){
   await Promise.all([wcEnsureMonths([_wcAddMonth(ym,-1),ym,_wcAddMonth(ym,1)]), wcLoadMeta()]);
   wcRender(); wcRefresh();
 }
-function wcView(v){ if(_wcLite() && !['main','note','search'].includes(v)) return; _wc.view=v; _wc.skipRestore=true; if(v==='search'&&!_wc.allLoaded) wcLoadAll(); if(v==='lunch'){ _wc.lcY=_wc.vy; _wc.lcM=_wc.vm; _wc.lcSel=_wc.sel; } wcRender(); }
+function wcView(v){ if(_wcLite() && !['main','note','search'].includes(v)) return;   // 제한 계정: 업무보고서·점심금액·가져오기 화면은 열 수 없음
+ _wc.view=v; _wc.skipRestore=true; if(v==='search'&&!_wc.allLoaded) wcLoadAll(); if(v==='lunch'){ _wc.lcY=_wc.vy; _wc.lcM=_wc.vm; _wc.lcSel=_wc.sel; } wcRender(); }
 function wcHome(){ _wc.view='main'; _wc.form=null; _wc.fixedForm=null; _wc.skipRestore=true; wcRender(); }
 async function wcLoadAll(){
-  if(!_isAdminUser()){ _wc.allLoaded=true; if(_wc.view==='search') wcRender(); return; }   // 제한 계정은 본인 메모 한 덩어리뿐 — 이미 전부 불러옴
+  if(!_wcAllowed()) return;
   try{
-    const { data, error } = await sb.from('work_calendar').select('kind').eq('person','__app__').like('kind','wc_admin_t_%');
+    const TP=_wcPfx()+'t_';
+    const { data, error } = await sb.from('work_calendar').select('kind').eq('person','__app__').like('kind',TP.replace(/_/g,'\\_')+'%');   // _ 는 LIKE 와일드카드라 이스케이프 → 본인 키만
     if(error) throw error;
-    await wcEnsureMonths((data||[]).map(r=>r.kind.slice('wc_admin_t_'.length)));
+    await wcEnsureMonths((data||[]).map(r=>String(r.kind)).filter(k=>k.startsWith(TP)).map(k=>k.slice(TP.length)).filter(ym=>/^\d{4}-\d{2}$/.test(ym)));
     _wc.allLoaded=true; if(_wc.view==='search') wcRender();
   }catch(e){ toast('전체 기간 데이터를 불러오지 못했습니다.'); }
 }
@@ -11040,7 +11039,7 @@ function wcNotify(title,body){
   try{ if('Notification' in window && Notification.permission==='granted') new Notification(title,{body, tag:'wc_'+title+body}); }catch(e){}
 }
 function wcCheckAlerts(){
-  if(!_isAdminUser()) return;
+  if(!_wcAllowed()) return;
   const now=new Date(), ds=_wcToday(), al=_wcAlerted();
   const items=[..._wcTasks(ds).filter(t=>!t.done && t.dueTime).map(t=>({key:t.id+'|'+ds,title:t.title,due:t.dueTime})),
                ..._wcFixedFor(ds).filter(f=>!(f.doneDates&&f.doneDates[ds]) && f.dueTime).map(f=>({key:f.id+'|'+ds,title:f.title,due:f.dueTime}))];
@@ -11078,7 +11077,7 @@ function wcRender(){
   const restore=!_wc.skipRestore, skipDate=_wc.skipDate; _wc.skipRestore=false; _wc.skipDate=false;
   const saved={}; ['wcQT','wcQDate','wcQTime','wcQPri','wcQMemo','wcFT','wcFDate','wcFTime','wcFPri','wcFMemo','wcSQ','wcRW','wcRT','wcRI','wcNote'].forEach(id=>{ const e=document.getElementById(id); if(e) saved[id]=e.value; });
   const lite=_wcLite();
-  const views=lite?{main:_wcLiteMainHtml, note:_wcNoteHtml, search:_wcSearchHtml}
+  const views=lite?{main:_wcMainHtml, note:_wcNoteHtml, search:_wcSearchHtml}
                   :{main:_wcMainHtml, note:_wcNoteHtml, report:_wcReportHtml, lunch:_wcLunchHtml, search:_wcSearchHtml, import:_wcImportHtml};
   body.innerHTML=(views[_wc.view]||views.main)();
   if(restore) Object.keys(saved).forEach(id=>{ if(skipDate&&id==='wcQDate') return; const e=document.getElementById(id); if(e && saved[id]!=='') e.value=saved[id]; });
@@ -11094,27 +11093,11 @@ function _wcCalHtml(){
   while(cells.length<42){ const ny=M===11?Y+1:Y, nm=M===11?1:M+2; cells.push({y:ny,m:nm,d:cells.length-first-last+1,o:true}); }
   return `<div class="wc-wd">${'일월화수목금토'.split('').map(x=>`<span>${x}</span>`).join('')}</div><div class="wc-grid">`+cells.map(c=>{
     const ds=`${c.y}-${_wcPad(c.m)}-${_wcPad(c.d)}`, dow=new Date(c.y,c.m-1,c.d).getDay();
-    const lite=_wcLite();   // 제한 계정은 할 일 대신 '메모가 있는 날'만 점으로 표시
-    const ts=lite?[]:_wcTasks(ds), fx=lite?[]:_wcFixedFor(ds), tot=ts.length+fx.length, dn=ts.filter(t=>t.done).length+fx.filter(f=>f.doneDates&&f.doneDates[ds]).length;
-    const hasNote=lite&&!!(_wc.notes[ds]&&String(_wc.notes[ds]).trim());
+    const ts=_wcTasks(ds), fx=_wcFixedFor(ds), tot=ts.length+fx.length, dn=ts.filter(t=>t.done).length+fx.filter(f=>f.doneDates&&f.doneDates[ds]).length;
     const hol=WC_HOLIDAYS[ds]||'';
     const cls=['wc-cell',c.o?'oth':'',ds===tStr?'today':'',(ds===_wc.sel&&ds!==tStr)?'sel':'',dow===0?'sun':'',dow===6?'sat':'',hol?'hol':''].filter(Boolean).join(' ');
-    return `<div class="${cls}" onclick="wcPick('${ds}')"${hol?` title="${_wcEsc(hol)}"`:''}><div class="wc-num">${c.d}</div>${hol?`<div class="wc-hl">${_wcEsc(hol)}</div>`:''}<div class="wc-dots">${hasNote?'<i class="wc-d-all"></i>':tot?`<i class="${dn===tot?'wc-d-all':dn>0?'wc-d-part':'wc-d-none'}"></i>`:''}</div></div>`;
+    return `<div class="${cls}" onclick="wcPick('${ds}')"${hol?` title="${_wcEsc(hol)}"`:''}><div class="wc-num">${c.d}</div>${hol?`<div class="wc-hl">${_wcEsc(hol)}</div>`:''}<div class="wc-dots">${tot?`<i class="${dn===tot?'wc-d-all':dn>0?'wc-d-part':'wc-d-none'}"></i>`:''}</div></div>`;
   }).join('')+'</div>';
-}
-// ── 제한 계정(메모장·검색만) 첫 화면: 달력 + [메모장][검색] / 오른쪽에 선택한 날짜의 메모 ──
-function _wcLiteMainHtml(){
-  const ds=_wc.sel||_wcToday(), pre=`${_wc.vy}-${_wcPad(_wc.vm+1)}-`;
-  const memoDays=Object.keys(_wc.notes).filter(k=>k.startsWith(pre)&&String(_wc.notes[k]||'').trim()).length;
-  const note=String(_wc.notes[ds]||'').trim();
-  let h=`<div class="wc-main"><div class="wc-l"><div class="wc-nav"><button onclick="wcMonth(-1)">◀</button><b>${_wc.vy}년 ${_wc.vm+1}월</b><button onclick="wcMonth(1)">▶</button><button onclick="wcToday()">오늘</button><button onclick="wcCalToggle()">${_wc.showCal?'달력 접기':'달력 펼치기'}</button></div>`;
-  if(_wc.showCal) h+=_wcCalHtml();
-  h+=`<div class="wc-stats">이번 달 메모 <span><b>${memoDays}</b>일</span></div>`;
-  h+=`<div class="wc-tools"><button class="${note?'has':''}" onclick="wcView('note')">📝 메모장</button><button onclick="wcView('search')">🔍 검색</button></div>`;
-  h+=`</div><div class="wc-r"><div class="wc-day">${_wcKor(ds)}</div>`;
-  h+=note?`<div class="wc-box" style="white-space:pre-wrap;word-break:break-word;">${_wcEsc(note)}</div><div class="wc-frow" style="margin-top:8px;"><button class="wc-btn pr" onclick="wcView('note')">메모 수정</button></div>`
-         :`<div class="wc-empty">📝 이 날짜의 메모가 없습니다<br>아래 버튼이나 왼쪽 <b>메모장</b>을 눌러 적어 보세요</div><div class="wc-frow" style="margin-top:8px;"><button class="wc-btn pr" onclick="wcView('note')">메모 쓰기</button></div>`;
-  return h+'</div></div>';
 }
 function _wcStats(){
   let tot=0, dn=0; const last=new Date(_wc.vy,_wc.vm+1,0).getDate();
@@ -11143,7 +11126,7 @@ function _wcMainHtml(){
   let h=`<div class="wc-main"><div class="wc-l"><div class="wc-nav"><button onclick="wcMonth(-1)">◀</button><b>${_wc.vy}년 ${_wc.vm+1}월</b><button onclick="wcMonth(1)">▶</button><button onclick="wcToday()">오늘</button><button onclick="wcCalToggle()">${_wc.showCal?'달력 접기':'달력 펼치기'}</button></div>`;
   if(_wc.showCal) h+=_wcCalHtml();
   h+=`<div class="wc-stats">이번 달 <span>전체 <b>${st.tot}</b></span><span>완료 <b style="color:var(--green-brand)">${st.dn}</b></span><span>미완료 <b style="color:var(--orange-600)">${st.pend}</b></span></div>`;
-  h+=`<div class="wc-tools"><button class="${note?'has':''}" onclick="wcView('note')">📝 메모장</button><button class="${rep?'has':''}" onclick="wcView('report')">📋 업무보고서</button><button class="${lunchM?'has':''}" onclick="wcView('lunch')">🍱 점심금액</button><button onclick="wcView('search')">🔍 검색</button></div>`;
+  h+=`<div class="wc-tools"><button class="${note?'has':''}" onclick="wcView('note')">📝 메모장</button>${_wcLite()?'':`<button class="${rep?'has':''}" onclick="wcView('report')">📋 업무보고서</button><button class="${lunchM?'has':''}" onclick="wcView('lunch')">🍱 점심금액</button>`}<button onclick="wcView('search')">🔍 검색</button></div>`;
   h+=`</div><div class="wc-r"><div class="wc-day">${_wcKor(ds)}</div><div class="wc-prog"><div class="wc-bar"><i style="width:${pct}%"></i></div><span class="wc-tm">${tot?`${dn}/${tot} 완료 (${pct}%)`:'할 일 없음'}</span></div>`;
   h+=`<div class="wc-form"><div class="wc-frow"><input class="wc-in" id="wcQT" value="${_wcEsc(formVals.title||'')}" placeholder="${edit?'할 일 수정':'새 할 일 — 입력 후 Enter'}" onkeydown="if(event.key==='Enter')wcSubmit()"><button class="wc-btn pr" style="white-space:nowrap;" onclick="wcSubmit()">${edit?'수정':'추가'}</button>${edit?'<button class="wc-btn" onclick="wcCancelForm()">취소</button>':''}</div>
     <div class="wc-frow"><input class="wc-in" type="date" id="wcQDate" value="${edit?f.ds:ds}"><input class="wc-in" type="time" id="wcQTime" value="${_wcEsc(formVals.dueTime||'')}"><select class="wc-in" id="wcQPri">${[['high','높음'],['medium','보통'],['low','낮음']].map(([v,l])=>`<option value="${v}"${(formVals.priority||'medium')===v?' selected':''}>${l}</option>`).join('')}</select></div>
@@ -11306,7 +11289,7 @@ function _wcSearchHtml(){
   const q=(_wc.searchQ||'').trim().toLowerCase(); let list='';
   if(q){
     const res=[];
-    const full=_isAdminUser();   // 제한 계정은 본인 메모만 검색
+    const full=_wcAllowed();   // 본인 데이터(할 일·고정업무·메모)만 검색 — 보고서는 관리자만 데이터가 있음
     if(full){
     Object.keys(_wc.mon).forEach(ym=>{ const m=_wc.mon[ym]||{}; Object.keys(m).forEach(ds=>(m[ds]||[]).forEach(t=>{ if(`${t.title} ${t.memo||''}`.toLowerCase().includes(q)) res.push({ds,type:'할일',icon:t.done?'✅':'🔲',text:t.title}); })); });
     _wc.fixed.forEach(f=>{ if(f.endDate&&f.endDate<=f.startDate) return; if(`${f.title} ${f.memo||''}`.toLowerCase().includes(q)) res.push({ds:f.startDate,type:'고정업무',icon:'📌',text:f.title}); });
@@ -11316,7 +11299,7 @@ function _wcSearchHtml(){
     res.sort((a,b)=>b.ds.localeCompare(a.ds));
     list=res.length?res.slice(0,40).map(r=>`<div class="wc-sr" onclick="wcJump('${r.ds}')"><span>${r.icon}</span><div><small>${+r.ds.slice(5,7)}/${+r.ds.slice(8,10)} · ${r.type}</small><span>${_wcEsc(r.text)}</span></div></div>`).join(''):'<div class="wc-empty">검색 결과가 없습니다</div>';
   }
-  return `${_wcBack('🔍 검색')}<input class="wc-in" id="wcSQ" data-keep="1" value="${_wcEsc(_wc.searchQ)}" placeholder="${_isAdminUser()?'할 일·메모·보고서 검색':'메모 검색'}" oninput="wcSearchInput(this.value)" autocomplete="off">${_wc.allLoaded?'':'<div class="wc-hint">전체 기간 데이터를 불러오는 중…</div>'}<div id="wcSRes">${list}</div>`;
+  return `${_wcBack('🔍 검색')}<input class="wc-in" id="wcSQ" data-keep="1" value="${_wcEsc(_wc.searchQ)}" placeholder="${_isAdminUser()?'할 일·메모·보고서 검색':'할 일·메모 검색'}" oninput="wcSearchInput(this.value)" autocomplete="off">${_wc.allLoaded?'':'<div class="wc-hint">전체 기간 데이터를 불러오는 중…</div>'}<div id="wcSRes">${list}</div>`;
 }
 function _wcSnip(text,q){ const i=text.toLowerCase().indexOf(q); if(i<0) return text.length>50?text.slice(0,50)+'…':text; const s=Math.max(0,i-22), e=Math.min(text.length,i+q.length+22); return (s>0?'…':'')+text.slice(s,e)+(e<text.length?'…':''); }
 function wcSearchInput(v){ _wc.searchQ=v; const keep=document.activeElement&&document.activeElement.id==='wcSQ'; const body=document.getElementById('wcBody'); const html=_wcSearchHtml(); const tmp=document.createElement('div'); tmp.innerHTML=html; document.getElementById('wcSRes').innerHTML=tmp.querySelector('#wcSRes').innerHTML; }
