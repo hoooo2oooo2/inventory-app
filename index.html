@@ -503,6 +503,7 @@ html.mob-native #navFavStrip{display:none;}
 /* ═══ 📋 업무캘린더 미니 창 (관리자 전용, 떠 있는 창) ═══ */
 .wc-fab{position:fixed;bottom:20px;right:130px;z-index:200;width:46px;height:46px;border-radius:50%;border:none;cursor:pointer;display:none;align-items:center;justify-content:center;font-size:20px;background:var(--green-brand);color:#fff;box-shadow:0 4px 16px rgba(0,168,107,.42);transition:transform .15s;touch-action:none;}
 .wc-fab:hover{transform:scale(1.07);}
+.wc-fab.wc-near{right:74px;}   /* 🧮 발주 시뮬레이터 버튼이 없는 계정은 빈 자리를 건너뛰고 🚚 송장조회 바로 옆에 붙임 */
 .wc-fab .wc-dot{position:absolute;top:2px;right:2px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--red-600);color:#fff;font-size:10px;font-weight:700;display:none;align-items:center;justify-content:center;}
 .wc-pop{position:fixed;bottom:76px;right:16px;width:440px;height:640px;min-width:340px;min-height:420px;max-width:calc(100vw - 8px);max-height:calc(100vh - 8px);z-index:211;display:none;flex-direction:column;background:var(--bg);border:1.5px solid var(--green-brand);border-radius:14px;box-shadow:0 10px 36px rgba(0,0,0,.28);overflow:hidden;}
 /* 크기 조절: 가장자리·모서리를 끌면 가로·세로를 늘리고 줄일 수 있음(크기는 이 PC에 저장) */
@@ -10983,6 +10984,7 @@ function wcSync(){
   _wc.owner=who;
   fab.style.display=ok?'flex':'none';
   if(!ok){ document.getElementById('wcPop')?.classList.remove('open'); return; }
+  try{ wcFabPos(); }catch(e){}
   const imp=document.getElementById('wcImpBtn'); if(imp) imp.style.display=_wcLite()?'none':'';   // 기존 프로그램 파일 가져오기는 관리자만
   if(!_wc.booted){ _wc.booted=true; setTimeout(wcBoot,1500); }
 }
@@ -33822,6 +33824,12 @@ function simFabSync(){
   const ok=!!window.__CURRENT_USER && window.__CURRENT_USER.username==='admin' && _menuPerm('insight')!=='none';   // 관리자(admin) 전용
   b.style.display=ok?'flex':'none';
   if(!ok) document.getElementById('simPop')?.classList.remove('open');
+  try{ wcFabPos(); }catch(e){}
+}
+// 📋 업무캘린더 버튼 자리: 🧮 시뮬레이터 버튼이 보이면 그 왼쪽, 안 보이면 🚚 송장조회 바로 옆
+function wcFabPos(){
+  const w=document.getElementById('wcFab'), s=document.getElementById('simFab'); if(!w||!s) return;
+  w.classList.toggle('wc-near', s.style.display!=='flex');
 }
 function simToggle(){
   const pop=document.getElementById('simPop'); if(!pop) return;
