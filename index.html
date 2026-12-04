@@ -283,6 +283,9 @@ body{background:var(--bg2);color:var(--tx);min-height:100vh;line-height:1.3;}
 /* 조합 계산기 선택된 행(.cmb-on/.cmb-ss)도 배경이 항상 밝은 파스텔색이라 다크모드에서 글씨를 어둡게 고정 */
 :root[data-theme="dark"] .cmb-table tbody tr.cmb-on td,
 :root[data-theme="dark"] .cmb-table tbody tr.cmb-ss td{color:var(--ink)!important;}
+/* 단가 표시 span(.cmb-price-disp)은 자체 color:var(--tx)(다크=밝은색)라 td 색을 상속 안 해 밝은 행에서 안 보였음 */
+:root[data-theme="dark"] .cmb-table tbody tr.cmb-on .cmb-price-disp,
+:root[data-theme="dark"] .cmb-table tbody tr.cmb-ss .cmb-price-disp{color:var(--ink)!important;}
 
 /* TOPBAR */
 .topbar{background:var(--bg);border-bottom:0.5px solid var(--bd);padding:0 16px;height:50px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100;will-change:transform;}
@@ -4597,7 +4600,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
     <div class="cmb-left">
       <div class="cmb-left-head">
         <div class="cmb-title">🧩 제품 조합 계산기</div>
-        <input class="pc-inp" id="cmbSearch" placeholder="상품코드 또는 상품명 검색" autocomplete="off" oninput="cmbRenderList()" style="padding:8px 11px;font-size:12px;"/>
+        <input class="pc-inp" id="cmbSearch" placeholder="상품코드 또는 상품명 검색 (쉼표로 여러 개: 글로우, 네오)" autocomplete="off" oninput="cmbRenderList()" style="padding:8px 11px;font-size:12px;"/>
         <div class="cmb-calc-btns">
           <button class="cmb-cbtn cmb-cbtn-arr" onclick="cmbAddChecked('arrival')">한국단가로 계산 <span>×1.1</span></button>
           <button class="cmb-cbtn cmb-cbtn-sup" onclick="cmbAddChecked('supply')">공급가로 계산</button>
@@ -39279,10 +39282,11 @@ function cmbInit(){
 
 // ── 좌측 제품 목록 ──
 function cmbRenderList(){
-  const q = (document.getElementById('cmbSearch').value||'').trim().toLowerCase();
+  // 쉼표(, ，、)로 여러 검색어 입력 → 하나라도 맞으면 표시(OR)
+  const qs = (document.getElementById('cmbSearch').value||'').split(/[,，、]/).map(s=>s.trim().toLowerCase()).filter(Boolean);
   const tb = document.getElementById('cmbTbody');
   let list = COMBO_PRODUCTS;
-  if(q){ list = list.filter(p => (p.code&&p.code.toLowerCase().includes(q)) || (p.name&&p.name.toLowerCase().includes(q))); }
+  if(qs.length){ list = list.filter(p => { const c=(p.code||'').toLowerCase(), n=(p.name||'').toLowerCase(); return qs.some(q => c.includes(q) || n.includes(q)); }); }
   const MAX = 400;
   const shown = list.slice(0, MAX);
   tb.innerHTML = shown.map(p=>{
