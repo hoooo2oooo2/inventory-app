@@ -25166,20 +25166,26 @@ async function _pnXlsBuild(keys,inclOrd){
   const HIST=61, anchorD=_pnDay(c.maxIso), minD=_pnDay(c.minIso);
   const cf=_pnIso(rg.from), ct=_pnIso(rg.to), pf=rg.prev?_pnIso(rg.prev.from):'', pt=rg.prev?_pnIso(rg.prev.to):'';
   const gran=_pn.gran==='auto'?(rg.len<=62?'day':rg.len<=240?'week':'month'):_pn.gran;
-  const bk=_pnBuckets(rg,gran), gl={day:'일별',week:'주별',month:'월별'}[gran];
+  const bk=_pnBuckets(rg,gran);
   const S=_DLY_ST, dayMemo=new Map(); const dn=iso=>{ let x=dayMemo.get(iso); if(x===undefined){ x=_pnDay(iso); dayMemo.set(iso,x); } return x; };
+  const r1=x=>Math.round(x*10)/10, won=n=>Math.round(n||0).toLocaleString()+'원', num=n=>Math.round(n||0).toLocaleString();
+  const chLbl=_pn.ch==='ALL'?'전체 판매처':_pn.ch;
   // 판매처별 '판매 데이터가 있었던 날' — 주말·휴무·미업로드일을 0건으로 세지 않기 위함(일일보고 판매점검과 같은 방식)
   const chDays=new Map(); c.rows.forEach(r=>{ let s=chDays.get(r.ch); if(!s){ s=new Set(); chDays.set(r.ch,s); } s.add(dn(r.iso)); });
-  const groups=[], orderRows=[], stCnt={};
+  const groups=[], stCnt={}, totOrd=new Set(); let totQ=0,totSale=0,totPq=0,totPsale=0,nProd=0;
   keys.forEach(k=>{
     const a=v.by.get(k); const rows=c.byKey.get(k); if(!a||!rows) return;
     const pm=new Map();
     rows.forEach(r=>{
       const d=dn(r.iso), idx=anchorD-d, inCur=r.iso>=cf&&r.iso<=ct, inPrev=!!pf&&r.iso>=pf&&r.iso<=pt, inHist=idx>=0&&idx<HIST;
       if(!inCur&&!inPrev&&!inHist) return;
-      let p=pm.get(r.name); if(!p){ p={name:r.name,code:r.code,q:0,sale:0,pq:0,ord:new Set(),ser:new Array(bk.keys.length).fill(0),hist:new Array(HIST).fill(0)}; pm.set(r.name,p); }
+      let p=pm.get(r.name); if(!p){ p={name:r.name,code:r.code,q:0,sale:0,pq:0,ord:new Set(),days:new Map(),ser:new Array(bk.keys.length).fill(0),hist:new Array(HIST).fill(0)}; pm.set(r.name,p); }
       if(inHist) p.hist[idx]+=r.q;
-      if(inCur){ p.q+=r.q; p.sale+=r.sale; p.ord.add(r.ord); const bi=bk.of(r.iso); if(bi!=null) p.ser[bi]+=r.q; }
+      if(inCur){
+        p.q+=r.q; p.sale+=r.sale; p.ord.add(r.ord); totOrd.add(r.ch+'|'+r.ord);
+        const bi=bk.of(r.iso); if(bi!=null) p.ser[bi]+=r.q;
+        let dd=p.days.get(r.iso); if(!dd){ dd={q:0,sale:0,ord:new Set()}; p.days.set(r.iso,dd); } dd.q+=r.q; dd.sale+=r.sale; dd.ord.add(r.ord);   // 날짜별로 합침(주문번호는 따로 보여주지 않음)
+      }
       else if(inPrev) p.pq+=r.q;
     });
     const days=chDays.get(a.ch)||new Set(); const active=Array.from({length:HIST},(_,i)=>days.has(anchorD-i)); const chActive=active[0]||active[1];
@@ -25189,100 +25195,162 @@ async function _pnXlsBuild(keys,inclOrd){
       for(let i=0;i<7;i++){ if(p.hist[i]>0){ let silent=anchorD-(i+30)>=minD; for(let j=i+1;j<=i+30&&silent;j++) if(p.hist[j]>0) silent=false; if(silent){ newIdx=i; break; } } }
       p.res=_dlySalesChkClassify(p.hist,{chActive,newIdx,active});
       stCnt[p.res.status]=(stCnt[p.res.status]||0)+1;
+      if(p.q>0) nProd++;
     });
     const cnt={}; prods.forEach(p=>{ cnt[p.res.status]=(cnt[p.res.status]||0)+1; });
-    groups.push({a,k,prods,cnt});
-    if(inclOrd){
-      const om=new Map();
-      rows.forEach(r=>{ if(r.iso<cf||r.iso>ct) return; const kk=r.ord+'|'+r.name; let o=om.get(kk); if(!o){ o={iso:r.iso,ord:r.ord,name:r.name,q:0,sale:0}; om.set(kk,o); } o.q+=r.q; o.sale+=r.sale; });
-      om.forEach(o=>orderRows.push({a,o}));
-    }
+    groups.push({a,k,prods,cnt,nm:_pnNm(k)});
+    totQ+=a.q; totSale+=a.sale; totPq+=a.pq; totPsale+=a.psale||0;
   });
   if(!groups.length){ toast('저장할 데이터가 없어요.'); return; }
-  orderRows.sort((x,y)=>x.o.iso<y.o.iso?1:x.o.iso>y.o.iso?-1:(x.o.ord<y.o.ord?1:-1));
 
-  // ── 시트1: 모음전별 제품 현황 ──
-  const FIX=18, dLbl=ms=>(ms==null)?'':ms;
-  const s1=[]; const chLbl=_pn.ch==='ALL'?'전체 판매처':_pn.ch;
-  s1.push([`■ 상품번호별(모음전) 제품 판매 현황 [${chLbl}] ${_pnPerLabel()} ${cf} ~ ${ct} (${rg.len}일)`]);
-  s1.push([`판매 상태 집계: ${S.CUT} ${stCnt[S.CUT]||0}종 · ${S.DROP} ${stCnt[S.DROP]||0}종 · ${S.NEW_WEAK} ${stCnt[S.NEW_WEAK]||0}종 · ${S.NEW_OK} ${stCnt[S.NEW_OK]||0}종 · ${S.OK} ${stCnt[S.OK]||0}종 · ${S.RARE} ${stCnt[S.RARE]||0}종   |   상품번호 ${groups.length}개`]);
-  s1.push([`판매 상태 기준일 = 통합 데이터 마지막 판매일(${c.maxIso}) · 평소 = 기준일 이전 4주(최근 7일 제외)의 하루 평균 · ${S.CUT} = 꾸준히 팔리던 제품이 평소 판매 간격의 ${_DLY_CHK.GAP_MULT}배 이상 안 팔림 · ${S.DROP} = 최근 7일 하루 평균이 평소의 ${Math.round(_DLY_CHK.LOW_RATIO*100)}% 이하 · 신규 = 30일 넘게 안 팔리다 최근 7일 안에 다시 팔림 · ${S.RARE} = 평소 4주 중 ${_DLY_CHK.STEADY_MIN_DAYS}일 미만 판매 · 판매 상태는 선택 기간과 무관하게 기준일 기준 · 수량은 낱개 기준(개입수 반영)`]);
-  const head=['상품번호','이름','판매처','구분','제품명','코드','판매수량','비중','매출(판매가)','주문건수','직전 기간 수량','증감률','판매 상태','평소 일평균','최근7일 일평균','마지막 판매일','무판매 일수','비고',...bk.labels.map(l=>l+(gran==='week'?'':''))];
-  s1.push(head);
-  const flowStart=FIX, rowMeta=[];
+  // ── 공통 도우미 ──
+  const chgVal=(q,pq)=>!hasPrev?'–':(pq>0?Number(((q-pq)/pq).toFixed(4)):(q>0?'NEW':'–'));
+  const CHG_FMT='[Red]"▲"0.0%;[Blue]"▼"0.0%;"–"';   // 한국 관행: 오름=빨강, 내림=파랑
+  const spark=ser=>{   // 기간 흐름을 한 칸 막대글자로(최대 14구간)
+    if(!ser.length) return ''; const n=Math.ceil(ser.length/14), s=[]; for(let i=0;i<ser.length;i+=n) s.push(ser.slice(i,i+n).reduce((x,y)=>x+y,0));
+    const mx=Math.max(0,...s); if(mx<=0) return '';
+    return s.map(x=>x<=0?'·':'▂▃▄▅▆▇█'[Math.min(6,Math.floor(x/mx*6.999))]).join('');
+  };
+  const noteOf=p=>{
+    const R=p.res, b=r1(R.baseAvg), cA=r1(R.recAvg), ld=R.lastIdx>=HIST?'61일 이상 전':_pnIso(anchorD-R.lastIdx).slice(5);
+    if(R.status===S.CUT) return `${R.lastIdx}일째 무판매 · 평소 하루 ${b}개 (마지막 판매 ${ld})`;
+    if(R.status===S.DROP) return `최근 7일 하루 ${cA}개 ← 평소 하루 ${b}개`;
+    if(R.status===S.NEW_WEAK||R.status===S.NEW_OK) return R.note;
+    return R.lastIdx>=HIST?'최근 61일 판매 없음':`최근 7일 ${num(R.rec7)}개 · 마지막 판매 ${ld}`;
+  };
+
+  // ════ 시트1: 판매 보고서(보고용) ════
+  const NC=8, rep=[], meta=[], merges=[], rowH={};
+  const add=(arr,t,ex)=>{ const r=rep.length; rep.push(arr.concat(Array(Math.max(0,NC-arr.length)).fill(''))); if(t) meta.push(Object.assign({r,t},ex||{})); return r; };
+  const mg=(r,c1,c2)=>merges.push({s:{r,c:c1},e:{r,c:c2}});
+  const chgTxt=(cur,prev)=>!hasPrev?'비교 기간 없음':(prev>0?`직전 ${rg.len}일 ${num(prev)} 대비 ${(cur-prev)>=0?'▲':'▼'}${Math.abs((cur-prev)/prev*100).toFixed(1)}%`:(cur>0?'직전 기간 판매 없음 (신규)':'–'));
+  let r=add(['■ 상품번호별 판매 보고서'],'title'); mg(r,0,NC-1); rowH[r]=34;
+  r=add([`${chLbl}  ·  ${_pnPerLabel()} ${cf} ~ ${ct} (${rg.len}일)  ·  판매 상태 기준일 ${c.maxIso}  ·  수량은 낱개 기준(개입수 반영), 매출은 판매가 합계`],'sub'); mg(r,0,NC-1); rowH[r]=20;
+  add([]);
+  // KPI 4칸: A | B:D | E:F | G:H
+  const kpiR=add(['총 판매수량','총 매출(판매가)','','','주문건수','','상품번호 · 제품'],'kl'); rowH[kpiR]=20;
+  const kvR=add([`${num(totQ)}개`,won(totSale),'','',`${num(totOrd.size)}건`,'',`${groups.length}개 · 제품 ${nProd}종`],'kv'); rowH[kvR]=36;
+  const ksR=add([chgTxt(totQ,totPq),chgTxt(totSale,totPsale),"","","","",`판매 끊김 ${stCnt[S.CUT]||0} · 판매 감소 ${stCnt[S.DROP]||0}`],"ks"); rowH[ksR]=20;
+  [kpiR,kvR,ksR].forEach(x=>{ mg(x,1,3); mg(x,4,5); mg(x,6,7); });
+  add([]);
+  // 판매 상태 요약
+  r=add(['■ 판매 상태 요약  (일일보고 \'판매점검\'과 같은 기준 · 제품 수)'],'sec'); mg(r,0,NC-1);
+  const stList=[S.CUT,S.DROP,S.NEW_WEAK,S.NEW_OK,S.OK,S.RARE];
+  r=add(['제품 수',...stList.map(x=>`${x}\n${stCnt[x]||0}종`)],'chips',{list:stList}); rowH[r]=36;
+  add([]);
+  // 확인이 필요한 제품
+  const alerts=[]; groups.forEach(g=>g.prods.forEach(p=>{ if(p.res.status===S.CUT||p.res.status===S.DROP) alerts.push({g,p}); }));
+  alerts.sort((x,y)=>(x.p.res.rank-y.p.res.rank)||(y.p.res.baseAvg-x.p.res.baseAvg));
+  r=add([`■ 확인이 필요한 제품 — ${S.CUT} · ${S.DROP}  (${alerts.length}종${alerts.length>20?' 중 평소 많이 팔리던 상위 20종':''})`],'sec'); mg(r,0,NC-1);
+  if(alerts.length){
+    add(['제품명','선택기간 수량','평소 일평균','최근7일 일평균','무판매 일수','판매 상태','소속 상품번호','판단 근거'],'colhd');
+    alerts.slice(0,20).forEach(({g,p})=>add([p.name,p.q,r1(p.res.baseAvg),r1(p.res.recAvg),p.res.lastIdx>=HIST?'61일+':p.res.lastIdx,p.res.status,`${g.nm||g.a.no}${g.nm?' ('+g.a.no+')':''}`,noteOf(p)],'alert',{st:p.res.status}));
+  } else add(['✔ 판매 끊김·판매 감소로 분류된 제품이 없습니다.'],'ok');
+  add([]);
+  // 상품번호별 제품 현황
+  r=add(['■ 상품번호별 제품 현황'],'sec'); mg(r,0,NC-1);
   groups.forEach(g=>{
-    const a=g.a, nm=_pnNm(a.k), tag=a.bundle?'모음전':'단일';
-    const chg=a.pq>0?Number(((a.q-a.pq)/a.pq).toFixed(4)):'';
-    const stTxt=[S.CUT,S.DROP,S.NEW_WEAK,S.NEW_OK].filter(x=>g.cnt[x]).map(x=>`${x} ${g.cnt[x]}`).join(' · ');
-    const gTot=bk.keys.map((_,i)=>g.prods.reduce((s,p)=>s+p.ser[i],0));
-    s1.push([a.no,nm,a.ch,tag,`▣ 상품번호 합계 (제품 ${g.prods.filter(p=>p.q>0).length}종 판매)`,'',a.q,1,a.sale,a.nOrd,hasPrev?a.pq:'',hasPrev?chg:'','','','','','',stTxt,...gTot]);
-    rowMeta.push({t:'g',r:s1.length-1,a});
-    g.prods.forEach(p=>{
-      const R=p.res, ld=R.lastIdx>=HIST?'':_pnIso(anchorD-R.lastIdx);
-      const pc=p.pq>0?Number(((p.q-p.pq)/p.pq).toFixed(4)):'';
-      s1.push([a.no,nm,a.ch,tag,p.name,p.code,p.q,a.q>0?Number((p.q/a.q).toFixed(4)):0,p.sale,p.ord.size,hasPrev?p.pq:'',hasPrev?pc:'',R.status,Math.round(R.baseAvg*10)/10,Math.round(R.recAvg*10)/10,ld||'61일 이상 전',R.lastIdx>=HIST?'':R.lastIdx,R.note,...p.ser]);
-      rowMeta.push({t:'p',r:s1.length-1,st:R.status,ser:p.ser});
-    });
+    const a=g.a, gser=bk.keys.map((_,i)=>g.prods.reduce((s,p)=>s+p.ser[i],0));
+    const sel=[[S.CUT,'끊김'],[S.DROP,'감소']].filter(x=>g.cnt[x[0]]).map(x=>`${x[1]} ${g.cnt[x[0]]}`).join(' · ');
+    add([`▣ ${g.nm||a.no}   ${a.bundle?'[모음전]':'[단일]'}`,a.q,hasPrev&&a.q>0?1:'',a.sale,chgVal(a.q,a.pq),sel,spark(gser),`${a.no} · ${a.ch} · 판매 제품 ${g.prods.filter(p=>p.q>0).length}종`],'gh');
+    add(['제품명','판매수량','비중','매출','직전 대비','판매 상태','판매 흐름','참고'],'colhd2');
+    const ps=g.prods.filter(p=>p.q>0||p.res.status===S.CUT);   // 선택기간에 안 팔렸어도 '판매 끊김'이면 보여줌
+    ps.forEach(p=>add([p.name,p.q,a.q>0?Number((p.q/a.q).toFixed(4)):0,p.sale,chgVal(p.q,p.pq),p.res.status,spark(p.ser),noteOf(p)],'p',{st:p.res.status}));
+    if(!ps.length) add(['(이 기간에 판매된 제품 없음)'],'none');
+    add([]);
   });
-  // ── 시트2: 상품번호 요약 ──
-  const s2=[['순위','상품번호','이름','판매처','구분','판매 제품수','판매수량','매출(판매가)','주문건수','직전 기간 수량','증감률',S.CUT,S.DROP,S.NEW_WEAK,S.NEW_OK,'대표 제품']];
-  groups.forEach((g,i)=>{ const a=g.a; s2.push([i+1,a.no,_pnNm(a.k),a.ch,a.bundle?'모음전':'단일',g.prods.filter(p=>p.q>0).length,a.q,a.sale,a.nOrd,hasPrev?a.pq:'',(hasPrev&&a.pq>0)?Number(((a.q-a.pq)/a.pq).toFixed(4)):'',g.cnt[S.CUT]||0,g.cnt[S.DROP]||0,g.cnt[S.NEW_WEAK]||0,g.cnt[S.NEW_OK]||0,a.top||'']); });
-  // ── 시트3: 주문 내역(제품명·수량 별도 열) ──
-  const s3=inclOrd?[['날짜','판매처','상품번호','이름','주문번호','제품명','수량','판매가']].concat(orderRows.map(({a,o})=>[o.iso,a.ch,a.no,_pnNm(a.k),o.ord.charAt(0)==='#'?'':o.ord,o.name,o.q,o.sale])):null;
+  r=add([`※ 판매 상태 판정: 평소 = 기준일 이전 4주(최근 7일 제외)의 하루 평균 · ${S.CUT} = 꾸준히 팔리던 제품이 평소 판매 간격의 ${_DLY_CHK.GAP_MULT}배 이상 안 팔림 · ${S.DROP} = 최근 7일 하루 평균이 평소의 ${Math.round(_DLY_CHK.LOW_RATIO*100)}% 이하 · 신규 = 30일 넘게 안 팔리다 최근 7일 안에 다시 팔림 · ${S.RARE} = 평소 4주 중 ${_DLY_CHK.STEADY_MIN_DAYS}일 미만 판매 · 판매 흐름 막대(▂낮음~█높음, ·=판매없음)는 선택 기간을 구간별로 나눈 수량 · 구간별 숫자와 필터는 '제품 상세 데이터' 시트 참고`],'foot'); mg(r,0,NC-1); rowH[r]=62;
 
-  const mk=(aoa,cols)=>{ const ws=U.aoa_to_sheet(_xmlSafeAoa(aoa)); ws['!cols']=cols.map(w=>({wch:w})); return ws; };
-  const w1=mk(s1,[13,20,11,7,44,12,9,7,13,9,10,9,12,9,10,12,9,36,...bk.keys.map(()=>7)]);
-  const w2=mk(s2,[6,14,20,11,7,9,9,13,9,10,9,9,9,9,9,44]);
-  const w3=s3?mk(s3,[11,11,13,20,20,44,7,11]):null;
-  // 서식(색·숫자형식) — 스타일 모듈이 있을 때만
-  const encode=U.encode_cell;
-  const sc=(ws,r,c,s)=>{ const a=encode({r,c}); if(!ws[a]) ws[a]={t:'s',v:''}; ws[a].s=Object.assign({},ws[a].s||{},s); };
-  const z=(ws,r,c,f)=>{ const cell=ws[encode({r,c})]; if(cell&&cell.t==='n') cell.z=f; };
-  w1['!autofilter']={ref:U.encode_range({s:{r:3,c:0},e:{r:s1.length-1,c:head.length-1}})};
-  w2['!autofilter']={ref:U.encode_range({s:{r:0,c:0},e:{r:s2.length-1,c:15}})};
-  if(w3) w3['!autofilter']={ref:U.encode_range({s:{r:0,c:0},e:{r:s3.length-1,c:7}})};
-  rowMeta.forEach(m=>{ [7,11].forEach(c=>z(w1,m.r,c,'0.0%')); [13,14].forEach(c=>z(w1,m.r,c,'0.0')); [6,8,9,10].forEach(c=>z(w1,m.r,c,'#,##0')); });
-  for(let r=1;r<s2.length;r++){ z(w2,r,10,'0.0%'); [6,7,8,9].forEach(c=>z(w2,r,c,'#,##0')); }
-  if(w3) for(let r=1;r<s3.length;r++){ z(w3,r,7,'#,##0'); }
-  if(XS){
-    const bd={style:'thin',color:{rgb:'9DB2CC'}}, HEAD={font:{bold:true,color:{rgb:'FFFFFF'}},fill:{patternType:'solid',fgColor:{rgb:'1F4E78'}},alignment:{horizontal:'center',vertical:'center',wrapText:true},border:{top:bd,bottom:bd,left:bd,right:bd}};
-    for(let cI=0;cI<head.length;cI++) sc(w1,3,cI,HEAD); for(let cI=0;cI<16;cI++) sc(w2,0,cI,HEAD); if(w3) for(let cI=0;cI<8;cI++) sc(w3,0,cI,HEAD);
-    sc(w1,0,0,{font:{bold:true,sz:13,color:{rgb:'1F4E78'}}}); sc(w1,1,0,{font:{bold:true,sz:11}}); sc(w1,2,0,{font:{color:{rgb:'6B7280'},sz:9}});
-    w1['!rows']=[{hpt:22},{hpt:18},{hpt:16},{hpt:30}];
-    const STY={
-      [S.CUT]:{font:{bold:true,color:{rgb:'C00000'}},fill:{patternType:'solid',fgColor:{rgb:'FFE0E0'}}},
-      [S.DROP]:{font:{bold:true,color:{rgb:'C2410C'}},fill:{patternType:'solid',fgColor:{rgb:'FFEDD5'}}},
-      [S.NEW_WEAK]:{font:{bold:true,color:{rgb:'B45309'}},fill:{patternType:'solid',fgColor:{rgb:'FEF3C7'}}},
-      [S.NEW_OK]:{font:{bold:true,color:{rgb:'059669'}},fill:{patternType:'solid',fgColor:{rgb:'DCFCE7'}}},
-      [S.RARE]:{font:{color:{rgb:'6B7280'}}}
-    };
-    const GFILL={patternType:'solid',fgColor:{rgb:'DCE9F9'}};
-    rowMeta.forEach(m=>{
-      if(m.t==='g'){ for(let cI=0;cI<head.length;cI++) sc(w1,m.r,cI,{font:{bold:true},fill:GFILL,border:{top:{style:'medium',color:{rgb:'1F4E78'}}}}); }
-      else {
-        if(STY[m.st]) sc(w1,m.r,12,STY[m.st]);
-        const mx=Math.max(0,...m.ser);   // 기간 흐름 칸: 많이 팔린 칸일수록 진한 파랑
-        m.ser.forEach((q,i)=>{ if(q>0&&mx>0){ const f=q/mx; sc(w1,m.r,flowStart+i,{fill:{patternType:'solid',fgColor:{rgb:f>0.66?'93C5FD':f>0.33?'BFDBFE':'E0EEFF'}}}); } else sc(w1,m.r,flowStart+i,{font:{color:{rgb:'BBBBBB'}}}); });
-      }
-    });
-    for(let r=1;r<s2.length;r++){ if(s2[r][11]>0) sc(w2,r,11,STY[S.CUT]); if(s2[r][12]>0) sc(w2,r,12,STY[S.DROP]); }
+  // ════ 시트2: 상품번호 요약 ════
+  const s2=[['순위','상품번호','이름','판매처','구분','판매 제품수','판매수량','매출(판매가)','주문건수','직전 기간 수량','증감률',S.CUT,S.DROP,S.NEW_WEAK,S.NEW_OK,'대표 제품']];
+  groups.forEach((g,i)=>{ const a=g.a; s2.push([i+1,a.no,g.nm,a.ch,a.bundle?'모음전':'단일',g.prods.filter(p=>p.q>0).length,a.q,a.sale,a.nOrd,hasPrev?a.pq:'',(hasPrev&&a.pq>0)?Number(((a.q-a.pq)/a.pq).toFixed(4)):'',g.cnt[S.CUT]||0,g.cnt[S.DROP]||0,g.cnt[S.NEW_WEAK]||0,g.cnt[S.NEW_OK]||0,a.top||'']); });
+
+  // ════ 시트3: 제품 상세 데이터(필터·피벗용 평면 표) ════
+  const head3=['상품번호','이름','판매처','구분','제품명','코드','판매수량','비중','매출(판매가)','주문건수','직전 기간 수량','증감률','판매 상태','평소 일평균','최근7일 일평균','마지막 판매일','무판매 일수','비고',...bk.labels];
+  const s3=[head3], m3=[];
+  groups.forEach(g=>{ const a=g.a; g.prods.forEach(p=>{ const R=p.res, ld=R.lastIdx>=HIST?'61일 이상 전':_pnIso(anchorD-R.lastIdx);
+    s3.push([a.no,g.nm,a.ch,a.bundle?'모음전':'단일',p.name,p.code,p.q,a.q>0?Number((p.q/a.q).toFixed(4)):0,p.sale,p.ord.size,hasPrev?p.pq:'',hasPrev&&p.pq>0?Number(((p.q-p.pq)/p.pq).toFixed(4)):'',R.status,r1(R.baseAvg),r1(R.recAvg),ld,R.lastIdx>=HIST?'':R.lastIdx,noteOf(p),...p.ser]);
+    m3.push({r:s3.length-1,st:R.status,ser:p.ser}); }); });
+
+  // ════ 시트4: 주문 내역 = 상품번호 → 제품 → 날짜(같은 날·같은 상품번호·같은 제품은 한 줄, 제품별 합계 줄 포함) ════
+  let s4=null, m4=[];
+  if(inclOrd){
+    s4=[['상품번호','이름','판매처','제품명','날짜','수량','판매가','주문건수']];
+    groups.forEach(g=>{ g.prods.filter(p=>p.q>0).forEach(p=>{
+      s4.push([g.a.no,g.nm,g.a.ch,p.name,'▣ 기간 합계',p.q,p.sale,p.ord.size]); m4.push({r:s4.length-1,t:'sum'});
+      [...p.days.entries()].sort((x,y)=>x[0]<y[0]?1:-1).forEach(([iso,d])=>{ s4.push([g.a.no,g.nm,g.a.ch,p.name,iso,d.q,d.sale,d.ord.size]); m4.push({r:s4.length-1,t:'day'}); });
+    }); });
   }
-  const wb=U.book_new(); U.book_append_sheet(wb,w1,'모음전별 제품 현황'); U.book_append_sheet(wb,w2,'상품번호 요약'); if(w3) U.book_append_sheet(wb,w3,'주문 내역');
+
+  // ── 시트 만들기·서식 ──
+  const mk=(aoa,cols)=>{ const ws=U.aoa_to_sheet(_xmlSafeAoa(aoa)); ws['!cols']=cols.map(w=>({wch:w})); return ws; };
+  const w1=mk(rep,[50,12,10,14,12,14,17,44]); const w2=mk(s2,[6,14,20,11,7,9,9,13,9,10,9,9,9,9,9,44]); const w3=mk(s3,[13,20,11,7,44,12,9,7,13,9,10,9,12,9,10,13,9,40,...bk.keys.map(()=>6)]); const w4=s4?mk(s4,[13,20,11,46,12,9,13,9]):null;
+  w1['!merges']=merges; w1['!rows']=rep.map((_,i)=>rowH[i]?{hpt:rowH[i]}:{});
+  const enc=U.encode_cell;
+  const sc=(ws,r,c,s)=>{ const a=enc({r,c}); if(!ws[a]) ws[a]={t:'s',v:''}; ws[a].s=Object.assign({},ws[a].s||{},s); };
+  const z=(ws,r,c,f)=>{ const cell=ws[enc({r,c})]; if(cell&&cell.t==='n') cell.z=f; };
+  w3['!autofilter']={ref:U.encode_range({s:{r:0,c:0},e:{r:s3.length-1,c:head3.length-1}})}; w2['!autofilter']={ref:U.encode_range({s:{r:0,c:0},e:{r:s2.length-1,c:15}})}; if(w4) w4['!autofilter']={ref:U.encode_range({s:{r:0,c:0},e:{r:s4.length-1,c:7}})};
+  meta.forEach(m=>{ if(m.t==='p'||m.t==='gh'){ z(w1,m.r,1,'#,##0'); z(w1,m.r,2,'0.0%'); z(w1,m.r,3,'#,##0'); z(w1,m.r,4,CHG_FMT); } if(m.t==='alert'){ z(w1,m.r,1,'#,##0'); z(w1,m.r,2,'0.0'); z(w1,m.r,3,'0.0'); } });
+  m3.forEach(m=>{ z(w3,m.r,7,'0.0%'); z(w3,m.r,11,'0.0%'); [6,8,9,10].forEach(c=>z(w3,m.r,c,'#,##0')); [13,14].forEach(c=>z(w3,m.r,c,'0.0')); });
+  for(let i=1;i<s2.length;i++){ z(w2,i,10,'0.0%'); [6,7,8,9].forEach(c=>z(w2,i,c,'#,##0')); }
+  if(w4) m4.forEach(m=>{ z(w4,m.r,5,'#,##0'); z(w4,m.r,6,'#,##0'); });
+  if(XS){
+    const bd={style:'thin',color:{rgb:'D0D7E2'}}, bdAll={top:bd,bottom:bd,left:bd,right:bd};
+    const HEAD={font:{bold:true,color:{rgb:'FFFFFF'}},fill:{patternType:'solid',fgColor:{rgb:'1F4E78'}},alignment:{horizontal:'center',vertical:'center',wrapText:true},border:bdAll};
+    const fill=rgb=>({patternType:'solid',fgColor:{rgb}});
+    const STY={
+      [S.CUT]:{font:{bold:true,color:{rgb:'C00000'}},fill:fill('FFE0E0')}, [S.DROP]:{font:{bold:true,color:{rgb:'C2410C'}},fill:fill('FFEDD5')},
+      [S.NEW_WEAK]:{font:{bold:true,color:{rgb:'B45309'}},fill:fill('FEF3C7')}, [S.NEW_OK]:{font:{bold:true,color:{rgb:'059669'}},fill:fill('DCFCE7')},
+      [S.OK]:{font:{color:{rgb:'374151'}}}, [S.RARE]:{font:{color:{rgb:'9CA3AF'}}}
+    };
+    const CTR={alignment:{horizontal:'center',vertical:'center'}};
+    // 시트1 보고서
+    const fullRow=(ws,r,st)=>{ for(let cI=0;cI<NC;cI++) sc(ws,r,cI,st); };
+    meta.forEach(m=>{
+      const R_=m.r;
+      if(m.t==='title'){ fullRow(w1,R_,{font:{bold:true,sz:18,color:{rgb:'FFFFFF'}},fill:fill('1F4E78'),alignment:{vertical:'center',indent:1}}); }
+      else if(m.t==='sub'){ fullRow(w1,R_,{font:{sz:10,color:{rgb:'475569'}},fill:fill('EAF1FB'),alignment:{vertical:'center',indent:1}}); }
+      else if(m.t==='kl'){ fullRow(w1,R_,{font:{sz:10,bold:true,color:{rgb:'64748B'}},fill:fill('F1F5F9'),alignment:{horizontal:'center',vertical:'center'},border:{top:bd,left:bd,right:bd}}); }
+      else if(m.t==='kv'){ fullRow(w1,R_,{font:{sz:18,bold:true,color:{rgb:'1F4E78'}},fill:fill('F1F5F9'),alignment:{horizontal:'center',vertical:'center'},border:{left:bd,right:bd}}); }
+      else if(m.t==='ks'){ fullRow(w1,R_,{font:{sz:10,color:{rgb:'475569'}},fill:fill('F1F5F9'),alignment:{horizontal:'center',vertical:'center'},border:{bottom:bd,left:bd,right:bd}}); }
+      else if(m.t==='sec'){ fullRow(w1,R_,{font:{bold:true,sz:12,color:{rgb:'1F4E78'}},border:{bottom:{style:'medium',color:{rgb:'1F4E78'}}},alignment:{vertical:'center'}}); rowH[R_]=24; }
+      else if(m.t==='chips'){ sc(w1,R_,0,{font:{bold:true,color:{rgb:'64748B'}},alignment:{horizontal:'center',vertical:'center'}}); m.list.forEach((st,i)=>sc(w1,R_,1+i,Object.assign({},STY[st]||{},{alignment:{horizontal:'center',vertical:'center',wrapText:true},border:bdAll}))); }
+      else if(m.t==='colhd'||m.t==='colhd2'){ fullRow(w1,R_,m.t==='colhd'?HEAD:{font:{bold:true,sz:9,color:{rgb:'64748B'}},fill:fill('F8FAFC'),alignment:{horizontal:'center',vertical:'center'},border:{bottom:bd}}); sc(w1,R_,0,{alignment:{horizontal:'left',indent:1}}); }
+      else if(m.t==='alert'){ fullRow(w1,R_,{border:{bottom:bd},alignment:{vertical:'center'}}); sc(w1,R_,0,{alignment:{indent:1}}); [1,2,3,4].forEach(cI=>sc(w1,R_,cI,{alignment:{horizontal:'right'}})); sc(w1,R_,5,Object.assign({},STY[m.st]||{},CTR)); sc(w1,R_,7,{font:{sz:9,color:{rgb:'64748B'}}}); }
+      else if(m.t==='gh'){ fullRow(w1,R_,{font:{bold:true,sz:11},fill:fill('DCE9F9'),border:{top:{style:'medium',color:{rgb:'1F4E78'}}},alignment:{vertical:'center'}}); sc(w1,R_,0,{alignment:{indent:1}}); sc(w1,R_,5,{font:{bold:true,color:{rgb:'C00000'},sz:9}}); sc(w1,R_,6,{font:{color:{rgb:'1F4E78'},sz:11}}); sc(w1,R_,7,{font:{sz:9,color:{rgb:'475569'},bold:false}}); [1,3,4].forEach(cI=>sc(w1,R_,cI,{alignment:{horizontal:'right'}})); rowH[R_]=24; }
+      else if(m.t==='p'){ fullRow(w1,R_,{border:{bottom:bd},alignment:{vertical:'center'}}); sc(w1,R_,0,{alignment:{indent:2}}); [1,2,3,4].forEach(cI=>sc(w1,R_,cI,{alignment:{horizontal:'right'}})); sc(w1,R_,5,Object.assign({},STY[m.st]||{},CTR)); sc(w1,R_,6,{font:{color:{rgb:'3182F6'}},alignment:{horizontal:'left'}}); sc(w1,R_,7,{font:{sz:9,color:{rgb:'64748B'}}}); }
+      else if(m.t==='ok'||m.t==='none'){ sc(w1,R_,0,{font:{color:{rgb:'64748B'}},alignment:{indent:2}}); }
+      else if(m.t==='foot'){ fullRow(w1,R_,{font:{sz:9,color:{rgb:'64748B'}},alignment:{wrapText:true,vertical:'top'}}); }
+    });
+    w1['!rows']=rep.map((_,i)=>rowH[i]?{hpt:rowH[i]}:{});
+    // 시트2·3·4
+    for(let cI=0;cI<16;cI++) sc(w2,0,cI,HEAD); for(let cI=0;cI<head3.length;cI++) sc(w3,0,cI,HEAD); if(w4) for(let cI=0;cI<8;cI++) sc(w4,0,cI,HEAD);
+    for(let i=1;i<s2.length;i++){ if(s2[i][11]>0) sc(w2,i,11,STY[S.CUT]); if(s2[i][12]>0) sc(w2,i,12,STY[S.DROP]); }
+    m3.forEach(m=>{ if(STY[m.st]) sc(w3,m.r,12,STY[m.st]); const mx=Math.max(0,...m.ser); m.ser.forEach((q,i)=>{ if(q>0&&mx>0){ const f=q/mx; sc(w3,m.r,18+i,{fill:fill(f>0.66?'93C5FD':f>0.33?'BFDBFE':'E0EEFF')}); } else sc(w3,m.r,18+i,{font:{color:{rgb:'BBBBBB'}}}); }); });
+    if(w4) m4.forEach(m=>{ if(m.t==='sum') for(let cI=0;cI<8;cI++) sc(w4,m.r,cI,{font:{bold:true},fill:fill('DCE9F9'),border:{top:{style:'thin',color:{rgb:'1F4E78'}}}}); else sc(w4,m.r,4,{font:{color:{rgb:'475569'}}}); });
+  }
+  const wb=U.book_new(); U.book_append_sheet(wb,w1,'판매 보고서'); U.book_append_sheet(wb,w2,'상품번호 요약'); U.book_append_sheet(wb,w3,'제품 상세 데이터'); if(w4) U.book_append_sheet(wb,w4,'주문 내역');
   const fn=`상품번호분석_${chLbl}_${_pnPerLabel()}_${cf}_${ct}.xlsx`.replace(/[\\/:*?"<>|\s]/g,'');
   let saved=false;
-  if(XS&&window.JSZip){   // 첫 시트 틀고정(상품번호~제품명 열 + 머리글 행)
+  if(XS&&window.JSZip){   // 보고서 시트: 눈금선 숨김 + 제목 2줄 고정 / 상세·주문 시트: 머리글 고정
     try{
       const zip=await JSZip.loadAsync(XS.write(wb,{bookType:'xlsx',type:'array'}));
-      const pane='<pane xSplit="5" ySplit="4" topLeftCell="F5" activePane="bottomRight" state="frozen"/><selection pane="topRight"/><selection pane="bottomLeft"/><selection pane="bottomRight" activeCell="F5" sqref="F5"/>';
-      let sx=await zip.file('xl/worksheets/sheet1.xml').async('string');
-      if(!/<pane /.test(sx)){
-        if(/<sheetView([^>]*)\/>/.test(sx)) sx=sx.replace(/<sheetView([^>]*)\/>/,`<sheetView$1>${pane}</sheetView>`);
-        else if(/<sheetView[^>]*>/.test(sx)) sx=sx.replace(/(<sheetView[^>]*>)/,`$1${pane}`);
-        zip.file('xl/worksheets/sheet1.xml',sx);
-      }
+      const patch=async(n,pane,noGrid)=>{
+        const f=zip.file(`xl/worksheets/sheet${n}.xml`); if(!f) return; let sx=await f.async('string');
+        if(noGrid&&!/showGridLines/.test(sx)) sx=sx.replace(/<sheetView /,'<sheetView showGridLines="0" ');
+        if(pane&&!/<pane /.test(sx)){
+          if(/<sheetView([^>]*)\/>/.test(sx)) sx=sx.replace(/<sheetView([^>]*)\/>/,`<sheetView$1>${pane}</sheetView>`);
+          else if(/<sheetView[^>]*>/.test(sx)) sx=sx.replace(/(<sheetView[^>]*>)/,`$1${pane}`);
+        }
+        zip.file(`xl/worksheets/sheet${n}.xml`,sx);
+      };
+      await patch(1,'<pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A3" sqref="A3"/>',true);
+      await patch(2,'<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/>',false);
+      await patch(3,'<pane xSplit="5" ySplit="1" topLeftCell="F2" activePane="bottomRight" state="frozen"/><selection pane="topRight"/><selection pane="bottomLeft"/><selection pane="bottomRight" activeCell="F2" sqref="F2"/>',false);
+      if(w4) await patch(4,'<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/>',false);
       _saveBlob(await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',compression:'DEFLATE',compressionOptions:{level:4}}),fn);
       saved=true;
-    }catch(e){ console.warn('상품번호 분석 엑셀 틀고정 실패, 기본 저장으로 대체',e); }
+    }catch(e){ console.warn('상품번호 분석 엑셀 보기 설정 실패, 기본 저장으로 대체',e); }
   }
   if(!saved){ if(XS) XS.writeFile(wb,fn); else XLSX.writeFile(wb,fn); }
   toast(`엑셀 저장 완료 (상품번호 ${_pnN(groups.length)}개)`);
