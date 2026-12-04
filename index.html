@@ -25225,7 +25225,7 @@ async function _pnXlsBuild(keys,inclOrd){
   const mg=(r,c1,c2)=>merges.push({s:{r,c:c1},e:{r,c:c2}});
   const chgTxt=(cur,prev)=>!hasPrev?'비교 기간 없음':(prev>0?`직전 ${rg.len}일 ${num(prev)} 대비 ${(cur-prev)>=0?'▲':'▼'}${Math.abs((cur-prev)/prev*100).toFixed(1)}%`:(cur>0?'직전 기간 판매 없음 (신규)':'–'));
   let r=add(['■ 상품번호별 판매 보고서'],'title'); mg(r,0,NC-1); rowH[r]=34;
-  r=add([`${chLbl}  ·  ${_pnPerLabel()} ${cf} ~ ${ct} (${rg.len}일)  ·  판매 상태 기준일 ${c.maxIso}  ·  수량은 낱개 기준(개입수 반영), 매출은 판매가 합계`],'sub'); mg(r,0,NC-1); rowH[r]=20;
+  r=add([`${chLbl}  ·  ${_pnPerLabel()} ${cf} ~ ${ct} (${rg.len}일)  ·  ${hasPrev?`증감 비교: 직전 ${rg.len}일(${pf} ~ ${pt})`:'증감 비교 없음(직전 기간 데이터 없음)'}  ·  판매 상태 기준일 ${c.maxIso}  ·  수량은 낱개 기준(개입수 반영), 매출은 판매가 합계`],'sub'); mg(r,0,NC-1); rowH[r]=20;
   add([]);
   // KPI 4칸: A | B:D | E:F | G:H
   const kpiR=add(['총 판매수량','총 매출(판매가)','','','주문건수','','상품번호 · 제품'],'kl'); rowH[kpiR]=20;
@@ -25253,7 +25253,7 @@ async function _pnXlsBuild(keys,inclOrd){
     const a=g.a, gser=bk.keys.map((_,i)=>g.prods.reduce((s,p)=>s+p.ser[i],0));
     const sel=[[S.CUT,'끊김'],[S.DROP,'감소']].filter(x=>g.cnt[x[0]]).map(x=>`${x[1]} ${g.cnt[x[0]]}`).join(' · ');
     add([`▣ ${g.nm||a.no}   ${a.bundle?'[모음전]':'[단일]'}`,a.q,hasPrev&&a.q>0?1:'',a.sale,chgVal(a.q,a.pq),sel,spark(gser),`${a.no} · ${a.ch} · 판매 제품 ${g.prods.filter(p=>p.q>0).length}종`],'gh');
-    add(['제품명','판매수량','비중','매출','직전 대비','판매 상태','판매 흐름','참고'],'colhd2');
+    add(['제품명','판매수량','비중','매출',hasPrev?`직전 ${rg.len}일 대비`:'직전 대비','판매 상태','판매 흐름','참고'],'colhd2');
     const ps=g.prods.filter(p=>p.q>0||p.res.status===S.CUT);   // 선택기간에 안 팔렸어도 '판매 끊김'이면 보여줌
     ps.forEach(p=>add([p.name,p.q,a.q>0?Number((p.q/a.q).toFixed(4)):0,p.sale,chgVal(p.q,p.pq),p.res.status,spark(p.ser),noteOf(p)],'p',{st:p.res.status}));
     if(!ps.length) add(['(이 기간에 판매된 제품 없음)'],'none');
@@ -25262,8 +25262,8 @@ async function _pnXlsBuild(keys,inclOrd){
   r=add([`※ 판매 상태 판정: 평소 = 기준일 이전 4주(최근 7일 제외)의 하루 평균 · ${S.CUT} = 꾸준히 팔리던 제품이 평소 판매 간격의 ${_DLY_CHK.GAP_MULT}배 이상 안 팔림 · ${S.DROP} = 최근 7일 하루 평균이 평소의 ${Math.round(_DLY_CHK.LOW_RATIO*100)}% 이하 · 신규 = 30일 넘게 안 팔리다 최근 7일 안에 다시 팔림 · ${S.RARE} = 평소 4주 중 ${_DLY_CHK.STEADY_MIN_DAYS}일 미만 판매 · 판매 흐름 막대(▂낮음~█높음, ·=판매없음)는 선택 기간을 구간별로 나눈 수량 · 구간별 숫자와 필터는 '제품 상세 데이터' 시트 참고`],'foot'); mg(r,0,NC-1); rowH[r]=62;
 
   // ════ 시트2: 상품번호 요약 ════
-  const s2=[['순위','상품번호','이름','판매처','구분','판매 제품수','판매수량','매출(판매가)','주문건수','직전 기간 수량','증감률',S.CUT,S.DROP,S.NEW_WEAK,S.NEW_OK,'대표 제품']];
-  groups.forEach((g,i)=>{ const a=g.a; s2.push([i+1,a.no,g.nm,a.ch,a.bundle?'모음전':'단일',g.prods.filter(p=>p.q>0).length,a.q,a.sale,a.nOrd,hasPrev?a.pq:'',(hasPrev&&a.pq>0)?Number(((a.q-a.pq)/a.pq).toFixed(4)):'',g.cnt[S.CUT]||0,g.cnt[S.DROP]||0,g.cnt[S.NEW_WEAK]||0,g.cnt[S.NEW_OK]||0,a.top||'']); });
+  const s2=[['순위','상품번호','이름','판매처','구분','대표 제품','판매 제품수','판매수량','매출(판매가)','주문건수',hasPrev?`직전 ${rg.len}일 수량`:'직전 기간 수량','증감률',S.CUT,S.DROP,S.NEW_WEAK,S.NEW_OK]];
+  groups.forEach((g,i)=>{ const a=g.a; s2.push([i+1,a.no,g.nm,a.ch,a.bundle?'모음전':'단일',a.top||'',g.prods.filter(p=>p.q>0).length,a.q,a.sale,a.nOrd,hasPrev?a.pq:'',(hasPrev&&a.pq>0)?Number(((a.q-a.pq)/a.pq).toFixed(4)):'',g.cnt[S.CUT]||0,g.cnt[S.DROP]||0,g.cnt[S.NEW_WEAK]||0,g.cnt[S.NEW_OK]||0]); });
 
   // ════ 시트3: 제품 상세 데이터(필터·피벗용 평면 표) ════
   const head3=['상품번호','이름','판매처','구분','제품명','코드','판매수량','비중','매출(판매가)','주문건수','직전 기간 수량','증감률','판매 상태','평소 일평균','최근7일 일평균','마지막 판매일','무판매 일수','비고',...bk.labels];
@@ -25284,7 +25284,7 @@ async function _pnXlsBuild(keys,inclOrd){
 
   // ── 시트 만들기·서식 ──
   const mk=(aoa,cols)=>{ const ws=U.aoa_to_sheet(_xmlSafeAoa(aoa)); ws['!cols']=cols.map(w=>({wch:w})); return ws; };
-  const w1=mk(rep,[50,12,10,14,12,14,17,44]); const w2=mk(s2,[6,14,20,11,7,9,9,13,9,10,9,9,9,9,9,44]); const w3=mk(s3,[13,20,11,7,44,12,9,7,13,9,10,9,12,9,10,13,9,40,...bk.keys.map(()=>6)]); const w4=s4?mk(s4,[13,20,11,46,12,9,13,9]):null;
+  const w1=mk(rep,[50,12,10,14,12,17,17,44]); const w2=mk(s2,[6,14,20,11,7,44,9,9,13,9,12,9,9,9,9,9]); const w3=mk(s3,[13,20,11,7,44,12,9,7,13,9,10,9,12,9,10,13,9,40,...bk.keys.map(()=>6)]); const w4=s4?mk(s4,[13,20,11,46,12,9,13,9]):null;
   w1['!merges']=merges; w1['!rows']=rep.map((_,i)=>rowH[i]?{hpt:rowH[i]}:{});
   const enc=U.encode_cell;
   const sc=(ws,r,c,s)=>{ const a=enc({r,c}); if(!ws[a]) ws[a]={t:'s',v:''}; ws[a].s=Object.assign({},ws[a].s||{},s); };
@@ -25292,7 +25292,7 @@ async function _pnXlsBuild(keys,inclOrd){
   w3['!autofilter']={ref:U.encode_range({s:{r:0,c:0},e:{r:s3.length-1,c:head3.length-1}})}; w2['!autofilter']={ref:U.encode_range({s:{r:0,c:0},e:{r:s2.length-1,c:15}})}; if(w4) w4['!autofilter']={ref:U.encode_range({s:{r:0,c:0},e:{r:s4.length-1,c:7}})};
   meta.forEach(m=>{ if(m.t==='p'||m.t==='gh'){ z(w1,m.r,1,'#,##0'); z(w1,m.r,2,'0.0%'); z(w1,m.r,3,'#,##0'); z(w1,m.r,4,CHG_FMT); } if(m.t==='alert'){ z(w1,m.r,1,'#,##0'); z(w1,m.r,2,'0.0'); z(w1,m.r,3,'0.0'); } });
   m3.forEach(m=>{ z(w3,m.r,7,'0.0%'); z(w3,m.r,11,'0.0%'); [6,8,9,10].forEach(c=>z(w3,m.r,c,'#,##0')); [13,14].forEach(c=>z(w3,m.r,c,'0.0')); });
-  for(let i=1;i<s2.length;i++){ z(w2,i,10,'0.0%'); [6,7,8,9].forEach(c=>z(w2,i,c,'#,##0')); }
+  for(let i=1;i<s2.length;i++){ z(w2,i,11,'0.0%'); [6,7,8,9,10].forEach(c=>z(w2,i,c,'#,##0')); }
   if(w4) m4.forEach(m=>{ z(w4,m.r,5,'#,##0'); z(w4,m.r,6,'#,##0'); });
   if(XS){
     const bd={style:'thin',color:{rgb:'D0D7E2'}}, bdAll={top:bd,bottom:bd,left:bd,right:bd};
@@ -25325,7 +25325,7 @@ async function _pnXlsBuild(keys,inclOrd){
     w1['!rows']=rep.map((_,i)=>rowH[i]?{hpt:rowH[i]}:{});
     // 시트2·3·4
     for(let cI=0;cI<16;cI++) sc(w2,0,cI,HEAD); for(let cI=0;cI<head3.length;cI++) sc(w3,0,cI,HEAD); if(w4) for(let cI=0;cI<8;cI++) sc(w4,0,cI,HEAD);
-    for(let i=1;i<s2.length;i++){ if(s2[i][11]>0) sc(w2,i,11,STY[S.CUT]); if(s2[i][12]>0) sc(w2,i,12,STY[S.DROP]); }
+    for(let i=1;i<s2.length;i++){ if(s2[i][12]>0) sc(w2,i,12,STY[S.CUT]); if(s2[i][13]>0) sc(w2,i,13,STY[S.DROP]); }
     m3.forEach(m=>{ if(STY[m.st]) sc(w3,m.r,12,STY[m.st]); const mx=Math.max(0,...m.ser); m.ser.forEach((q,i)=>{ if(q>0&&mx>0){ const f=q/mx; sc(w3,m.r,18+i,{fill:fill(f>0.66?'93C5FD':f>0.33?'BFDBFE':'E0EEFF')}); } else sc(w3,m.r,18+i,{font:{color:{rgb:'BBBBBB'}}}); }); });
     if(w4) m4.forEach(m=>{ if(m.t==='sum') for(let cI=0;cI<8;cI++) sc(w4,m.r,cI,{font:{bold:true},fill:fill('DCE9F9'),border:{top:{style:'thin',color:{rgb:'1F4E78'}}}}); else sc(w4,m.r,4,{font:{color:{rgb:'475569'}}}); });
   }
