@@ -39,14 +39,14 @@
   Chart.defaults.set('plugins.datalabels', { display:false });
 </script>
 <!-- 위 register 누락 시 앱 전체 차트의 datalabels 옵션이 조용히 무시됨(플러그인이 로드만 되고 등록은 안 된 상태였음) -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous"></script>
-<script>window._XLSX_PLAIN = window.XLSX;</script>
+<!-- 엑셀/PDF/이미지 라이브러리(약 2.4MB)는 화면 표시·로그인에 필요 없어 defer — 화면 그리기를 막지 않고 백그라운드에서 받음(실행 순서는 유지).
+     기존에 스크립트 사이에 끼워 둔 연결 코드(_XLSX_PLAIN / XLSXStyle 대입)는 onload 속성으로 옮김: defer 스크립트는 실행 직후 load 이벤트가 바로 발생하므로 순서·결과가 동일함. -->
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous" onload="window._XLSX_PLAIN = window.XLSX;"></script>
 <!-- 셀 스타일 지원 빌드(xlsx-js-style) + JSZip(차트 주입용) — 일일보고 엑셀 전용 -->
-<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" integrity="sha384-OUW9euuUyxyHcAhTqbhI+Iyb8LMssXt/cpz0yXhs9UWG2/R/uaWdakx/4cfww7Vb" crossorigin="anonymous"></script>
-<script>window.XLSXStyle = window.XLSX; window.XLSX = window._XLSX_PLAIN;</script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" integrity="sha384-OUW9euuUyxyHcAhTqbhI+Iyb8LMssXt/cpz0yXhs9UWG2/R/uaWdakx/4cfww7Vb" crossorigin="anonymous" onload="window.XLSXStyle = window.XLSX; window.XLSX = window._XLSX_PLAIN;"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk" crossorigin="anonymous"></script>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400..800&display=swap">
@@ -15966,8 +15966,9 @@ async function loadProducts(force){
   if(data){ products=data.map(mapProd); if(ver) _idbSet('products_all',{ver,rows:data}); }
 }
 async function loadReceive(force){
-  await loadRecvDates();   // 1·2차 입고일 — receive_list 테이블 구조를 바꾸지 않고 별도 키(recv_in_dates)에 입고 건별로 저장
-  const ver=await _receiveVer();
+  // 1·2차 입고일(recv_in_dates)과 receive_list 버전 조회는 서로 무관 → 동시에 요청(왕복 1회 절약)
+  //   입고일은 receive_list 테이블 구조를 바꾸지 않고 별도 키(recv_in_dates)에 입고 건별로 저장
+  const [, ver]=await Promise.all([loadRecvDates(), _receiveVer()]);
   if(!force && ver){
     const c=await _idbGet('receive_all');
     if(c && c.ver===ver && Array.isArray(c.rows)){
@@ -16216,13 +16217,27 @@ async function _loadDailyCacheImpl(force){
     }
   }
   // 날짜 제한 없이 전체 daily_sales 데이터 로드 (페이지네이션)
+  // 1순위: 버전의 행수를 알면 여러 페이지를 동시에 요청(모바일은 요청 1건마다 왕복 지연이 커서 순차 로드가 매우 느림).
+  //        받은 행수가 버전의 행수와 정확히 같을 때만 사용 — 하나라도 어긋나면 아래 기존 순차 로드로 폴백.
+  const _par = await _fetchDailyAllParallel(false, ver);
+  if(_par){
+    _dCache={}; let _mx='';
+    _par.forEach(r=>{
+      if(!_dCache[r.code])_dCache[r.code]={};
+      _dCache[r.code][r.sale_date]=((_dCache[r.code][r.sale_date]||0)+r.qty);
+      if(r.updated_at && r.updated_at>_mx) _mx=r.updated_at;
+    });
+    _dCacheVer=ver;
+    _idbSet('daily_all',{ver,map:_dCache,maxUpdatedAt:_mx});
+    return;
+  }
   _dCache={};
   let from=0; const pageSize=1000; let maxUpdatedAt='';
   while(true){
     const {data,error}=await sb.from('daily_sales')
       .select('code,sale_date,qty,updated_at')
       .eq('is_rg',false)
-      .order('sale_date')
+      .order('sale_date').order('id')
       .range(from, from+pageSize-1);
     if(error||!data||data.length===0) break;
     data.forEach(r=>{
@@ -16235,6 +16250,59 @@ async function _loadDailyCacheImpl(force){
   }
   _dCacheVer=ver;
   if(ver){ _idbSet('daily_all',{ver,map:_dCache,maxUpdatedAt}); }
+}
+
+// daily_sales 전체를 "날짜 구간(7일)별 동시 요청"으로 받기(읽기 전용).
+//  · 기존 방식(offset 페이지)은 뒤쪽 페이지일수록 DB가 앞 행을 전부 건너뛰며 정렬해 느려짐(실측 1페이지 0.07초 → 마지막 0.9초, 약 4만행 전체 20초).
+//    날짜 구간으로 나누면 구간마다 작은 쿼리라 각각 0.1초 안팎이고 여러 구간을 동시에 요청할 수 있음(실측 전체 약 1초).
+//  · ver = '행수|최대id|스탬프' (_dailyVer/_rgDailyVer 결과). 행수를 모르면(null) 시도하지 않음.
+//  · 반환: 행 배열(길이가 ver의 행수와 정확히 같을 때만) | null(어떤 이유로든 불완전 → 호출부가 기존 순차 로드로 폴백).
+//    불완전한 데이터를 정상 결과로 돌려주지 않는다.
+async function _fetchDailyAllParallel(isRg, ver){
+  try{
+    const total = parseInt(String(ver||'').split('|')[0], 10);
+    if(!isFinite(total) || total<=0) return null;
+    const [mn, mx] = await Promise.all([
+      sb.from('daily_sales').select('sale_date').eq('is_rg',isRg).order('sale_date',{ascending:true}).limit(1),
+      sb.from('daily_sales').select('sale_date').eq('is_rg',isRg).order('sale_date',{ascending:false}).limit(1)
+    ]);
+    if(mn.error||mx.error||!mn.data||!mx.data||!mn.data[0]||!mx.data[0]) return null;
+    const dStr = d=>d.toISOString().slice(0,10);
+    const start = new Date(String(mn.data[0].sale_date).slice(0,10)+'T00:00:00Z');
+    const end   = new Date(String(mx.data[0].sale_date).slice(0,10)+'T00:00:00Z');
+    if(isNaN(start)||isNaN(end)||end<start) return null;
+    const STEP=7, wins=[];
+    for(let d=new Date(start); d<=end; d=new Date(d.getTime()+STEP*86400000)){
+      wins.push([dStr(d), dStr(new Date(d.getTime()+STEP*86400000))]);   // [시작, 다음 구간 시작) — 구간끼리 겹치지 않음
+    }
+    if(wins.length>800) return null;   // 비정상적으로 긴 기간이면 기존 방식 사용
+    const pageSize=1000, CONC=8;
+    const out = new Array(wins.length);
+    let next=0, failed=false;
+    const worker = async ()=>{
+      while(!failed){
+        const i = next++;
+        if(i>=wins.length) return;
+        let rows=[];
+        for(let from=0;;from+=pageSize){   // 한 구간이 1000행을 넘으면 같은 구간 안에서 추가 페이지(오프셋이 작아 빠름)
+          const {data,error} = await sb.from('daily_sales')
+            .select('code,sale_date,qty,updated_at')
+            .eq('is_rg',isRg).gte('sale_date',wins[i][0]).lt('sale_date',wins[i][1])
+            .order('sale_date').order('id')
+            .range(from, from+pageSize-1);
+          if(error || !data){ failed=true; return; }
+          rows = rows.length ? rows.concat(data) : data;
+          if(data.length<pageSize) break;
+        }
+        out[i]=rows;
+      }
+    };
+    await Promise.all(Array.from({length:Math.min(CONC,wins.length)}, worker));
+    if(failed) return null;
+    let n=0; for(let i=0;i<wins.length;i++){ if(!out[i]) return null; n+=out[i].length; }
+    if(n!==total) return null;
+    return [].concat(...out);
+  }catch(e){ console.warn('daily_sales 병렬 로드 실패, 순차 로드로 대체:', e); return null; }
 }
 
 // daily_sales 증분 병합 — 캐시된 map에 저장된 마지막 동기화 시점(sinceUpdatedAt) 이후로
@@ -34159,13 +34227,26 @@ async function _loadRgDailyCacheImpl(force){
       }
     }
   }
+  // 병렬 로드 우선(행수 일치 시에만 사용) — 실패/불일치면 아래 기존 순차 로드로 폴백 ([[_fetchDailyAllParallel]])
+  const _par = await _fetchDailyAllParallel(true, ver);
+  if(_par){
+    _rgDailyCache = {}; let _mx='';
+    _par.forEach(r=>{
+      if(!_rgDailyCache[r.code]) _rgDailyCache[r.code]={};
+      _rgDailyCache[r.code][r.sale_date] = (_rgDailyCache[r.code][r.sale_date]||0)+r.qty;
+      if(r.updated_at && r.updated_at>_mx) _mx=r.updated_at;
+    });
+    _rgDCacheVer=ver;
+    _idbSet('daily_rg_all',{ver,map:_rgDailyCache,maxUpdatedAt:_mx});
+    return;
+  }
   _rgDailyCache = {};
   let from=0; const pageSize=1000; let maxUpdatedAt='';
   while(true){
     const {data,error} = await sb.from('daily_sales')
       .select('code,sale_date,qty,updated_at')
       .eq('is_rg',true)
-      .order('sale_date')
+      .order('sale_date').order('id')
       .range(from, from+pageSize-1);
     if(error||!data||data.length===0) break;
     data.forEach(r=>{
