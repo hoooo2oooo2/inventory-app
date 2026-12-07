@@ -2970,6 +2970,19 @@ html.mob-native #pc-items-wrap{max-height:none!important;}
 .lbx-oticket-sub{font-size:11px;color:var(--tx2);margin-top:2px;}
 .lbx-oticket-amt{font-weight:800;font-size:13px;color:var(--tx);white-space:nowrap;flex-shrink:0;}
 .lbx-oticket-actions{display:flex;align-items:center;gap:2px;flex-shrink:0;}
+/* 입고 완료 행 — 배경(연초록)과 글자색을 함께 고정해서 다크모드에서도 박스명·금액이 보이게 한다 */
+.lbx-oticket-item.rcv-done{background:#F0FDF4;}
+.lbx-oticket-item.rcv-done .lbx-oticket-name,
+.lbx-oticket-item.rcv-done .lbx-oticket-amt{color:#1F2937;}
+.lbx-oticket-item.rcv-done .lbx-oticket-sub{color:#4B5563;}
+.lbx-oticket-item.rcv-done .lbx-rcv-ok{color:#15803D;}
+.lbx-oticket-item.rcv-done .lbx-rcv-ok small{color:#4B5563;}
+:root[data-theme="dark"] .lbx-oticket-item.rcv-done{background:rgba(34,197,94,0.12);}
+:root[data-theme="dark"] .lbx-oticket-item.rcv-done .lbx-oticket-name,
+:root[data-theme="dark"] .lbx-oticket-item.rcv-done .lbx-oticket-amt{color:#EDEDED;}
+:root[data-theme="dark"] .lbx-oticket-item.rcv-done .lbx-oticket-sub{color:#B4B4B8;}
+:root[data-theme="dark"] .lbx-oticket-item.rcv-done .lbx-rcv-ok{color:#4ADE80;}
+:root[data-theme="dark"] .lbx-oticket-item.rcv-done .lbx-rcv-ok small{color:#B4B4B8;}
 /* 진행중/완료 리스트 — 건별 요약 행(클릭 시 날짜 팝업) */
 .lbx-order-row{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--bd);border-radius:12px;cursor:pointer;flex-wrap:wrap;transition:all .12s;}
 .lbx-order-row:hover{border-color:var(--pr);background:var(--prl);}
@@ -13906,23 +13919,80 @@ async function logiOrderDeleteItem(orderId, boxId){
   toast('삭제되었습니다.');
   _lbxRefreshOrderViews();
 }
+// 입고 확인/취소 → 박스 현재고 자동 반영 (2026-12-07)
+// 박스 하나의 현재고에 delta(박스 수)를 더한다(음수면 뺀다). 저장 직전 logi_boxes 최신본을 다시 받아 다른 PC의
+// 수정을 덮어쓰지 않고, 저장 후 다시 읽어 실제로 반영됐는지 검증한다. 박스를 못 찾거나 로드/저장이 의심스러우면
+// 아무것도 쓰지 않고 {ok:false}를 돌려준다(→ 호출부가 입고 상태를 원래대로 되돌린다).
+async function _lbxAddStockDelta(boxId, delta){
+  try{
+    const fresh=await cloudKvLoad('logi_boxes');
+    if(!Array.isArray(fresh) || !fresh.length) return { ok:false };
+    const b=fresh.find(x=>x.id===boxId); if(!b) return { ok:false };
+    const ls=_lbxLatestStock(b);
+    const before=ls?ls.qty:0;
+    const after=Math.max(0, before+delta);
+    const u=window.__CURRENT_USER; const who=u?(u.name||u.username||''):'';
+    _lbxApplyStock(b, after, who);
+    const last=_lbxLog(b)[_lbxLog(b).length-1]; if(last) last.src=delta>=0?'입고확인':'입고취소';
+    await cloudKvSave('logi_boxes', fresh);
+    const chk=await cloudKvLoad('logi_boxes');                       // 저장 검증
+    const cb=Array.isArray(chk)?chk.find(x=>x.id===boxId):null;
+    const cl=cb?_lbxLatestStock(cb):null;
+    if(!cl || cl.qty!==after) return { ok:false };
+    _logiBoxes=chk;
+    logiBoxRender();
+    return { ok:true, before, after };
+  }catch(e){ console.warn('현재고 자동반영 실패', e); return { ok:false }; }
+}
+const _lbxRcvBusy=new Set();
 async function logiRcvConfirm(orderId, boxId){
-  await _lbxReloadOrders();
-  const found=_lbxFindOrderItem(orderId, boxId); if(!found) return;
-  const { it } = found;
-  const el=document.getElementById(`rcvq-${orderId}-${boxId}`);
-  it.received=true; it.receivedQty=el?_lbxNum(el.value):_lbxNum(it.boxCount); it.receivedAt=_lbxToday();
-  await cloudKvSave('logi_box_orders', _logiOrders);
-  toast('입고 확인되었습니다.');
-  _lbxRefreshOrderViews();
+  const key=orderId+'-'+boxId; if(_lbxRcvBusy.has(key)) return; _lbxRcvBusy.add(key);
+  try{
+    await _lbxReloadOrders();
+    const found=_lbxFindOrderItem(orderId, boxId); if(!found) return;
+    const { it } = found;
+    if(_rcvDone(it)) return;                                          // 이미 입고 처리된 건 — 중복 반영 방지
+    const el=document.getElementById(`rcvq-${orderId}-${boxId}`);
+    const qty=el?_lbxNum(el.value):_lbxNum(it.boxCount);
+    it.received=true; it.receivedQty=qty; it.receivedAt=_lbxToday();
+    if(qty>0) it.stockApplied=qty;                                    // 현재고에 반영한 수량(취소 시 되돌릴 때 사용)
+    await cloudKvSave('logi_box_orders', _logiOrders);
+    let msg='입고 확인되었습니다.';
+    if(qty>0){
+      const r=await _lbxAddStockDelta(boxId, qty);
+      if(r.ok) msg=`입고 확인 · 현재고 ${_lbxComma(r.before)} → ${_lbxComma(r.after)}박스로 반영되었습니다.`;
+      else {
+        // 현재고 반영 실패 → 입고 상태를 되돌려 "입고만 되고 재고는 그대로"인 불일치를 막는다
+        await _lbxReloadOrders();
+        const f2=_lbxFindOrderItem(orderId, boxId);
+        if(f2){ const x=f2.it; x.received=false; delete x.receivedQty; delete x.receivedAt; delete x.stockApplied; await cloudKvSave('logi_box_orders', _logiOrders); }
+        toast('⚠️ 현재고 반영에 실패해 입고 확인을 취소했습니다. 잠시 후 다시 시도해 주세요.');
+        _lbxRefreshOrderViews(); return;
+      }
+    }
+    toast(msg);
+    _lbxRefreshOrderViews();
+  } finally { _lbxRcvBusy.delete(key); }
 }
 async function logiRcvUndo(orderId, boxId){
-  await _lbxReloadOrders();
-  const found=_lbxFindOrderItem(orderId, boxId); if(!found) return;
-  const { it } = found;
-  it.received=false; delete it.receivedQty; delete it.receivedAt;
-  await cloudKvSave('logi_box_orders', _logiOrders);
-  _lbxRefreshOrderViews();
+  const key=orderId+'-'+boxId; if(_lbxRcvBusy.has(key)) return; _lbxRcvBusy.add(key);
+  try{
+    await _lbxReloadOrders();
+    const found=_lbxFindOrderItem(orderId, boxId); if(!found) return;
+    const { it } = found;
+    if(!_rcvDone(it)) return;
+    let msg='입고가 취소되었습니다.';
+    const applied=_lbxNum(it.stockApplied);
+    if(applied>0){                                                    // 자동 반영했던 수량만 현재고에서 되돌림(구 입고건은 건드리지 않음)
+      const r=await _lbxAddStockDelta(boxId, -applied);
+      if(!r.ok){ toast('⚠️ 현재고를 되돌리지 못해 입고취소를 중단했습니다. 잠시 후 다시 시도해 주세요.'); return; }
+      msg=`입고 취소 · 현재고 ${_lbxComma(r.before)} → ${_lbxComma(r.after)}박스로 되돌렸습니다.`;
+    }
+    it.received=false; delete it.receivedQty; delete it.receivedAt; delete it.stockApplied;
+    await cloudKvSave('logi_box_orders', _logiOrders);
+    toast(msg);
+    _lbxRefreshOrderViews();
+  } finally { _lbxRcvBusy.delete(key); }
 }
 
 // ── 주문시점 분석 → 권장 주문수량 ──
