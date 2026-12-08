@@ -6102,6 +6102,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
     <div style="display:grid;gap:10px;">
       <div><div class="pc-lbl">배송처명</div><input type="text" id="csVName" class="pc-inp" placeholder="예: 비츠온" autocomplete="off"/></div>
       <div><div class="pc-lbl">기본 택배비 (원) <span style="font-weight:400;color:var(--tx2);">— 발주서·엑셀 업로드 시 택배비가 비어 있으면 건당 부과</span></div><input type="number" id="csVShipFee" class="pc-inp" placeholder="3000" min="0"/></div>
+      <div><div class="pc-lbl">고객이 따로 낸 배송비 (원, 건당) <span style="font-weight:400;color:var(--tx2);">— 고객 결제금액에 포함되지 않은 경우, 마진에 더해 계산 (비츠온 3,000)</span></div><input type="number" id="csVCustShip" class="pc-inp" placeholder="0" min="0"/></div>
       <div><div class="pc-lbl">메모 (선택)</div><input type="text" id="csVMemo" class="pc-inp" placeholder="연락처·정산방식 등" autocomplete="off"/></div>
     </div>
     <div class="pc-lbl" style="margin:16px 0 6px;">거래 유형 <span style="font-weight:400;color:var(--tx2);">— 유형에 따라 제품 칸·주문 입력·마진 계산·엑셀 양식이 달라집니다</span></div>
@@ -10315,7 +10316,7 @@ HOME_PROVIDERS.consign=function(){
   const cost=o=>Array.isArray(o.items)?o.items.reduce((s,it)=>s+(it.vatTotal||0),0):(o.vatTotal||((o.vatUnit||0)*(o.qty||0)));
   const {ym}=_hmCur(), mon=O.filter(o=>String(o.date||'').startsWith(ym));
   const noSettle=O.filter(o=>!((o.settlement||0)>0));
-  let settle=0, margin=0; mon.forEach(o=>{ if((o.settlement||0)>0){ settle+=o.settlement; margin+=o.settlement-cost(o)-(o.shipping||0); } });
+  let settle=0, margin=0; mon.forEach(o=>{ if((o.settlement||0)>0){ settle+=o.settlement; margin+=o.settlement+_csCustShipOf(V,o.vendorId)-cost(o)-(o.shipping||0); } });
   return {cap:`전체 주문 ${_hmN(O.length)}건 · 정산금액이 비어 있으면 '미입력'으로 집계`, lMax:4, kpis:[
       {l:'정산 미입력',v:noSettle.length,u:'건',tone:noSettle.length?'orange':'green'},
       {l:'이번 달 주문',v:mon.length,u:'건',tone:'blue'},
@@ -40675,12 +40676,22 @@ function _csSelType(){ return _csSelVendor==='ALL' ? null : _csVType(_csSelVendo
 function _csAmtS(n){ n=Math.round(Number(n)||0); const a=Math.abs(n); const s=a>=10000 ? (a/10000).toFixed(a%10000?1:0).replace(/\.0$/,'')+'만' : a.toLocaleString('ko-KR'); return (n<0?'-':'')+s; }
 // 주문의 도매가(받는 금액) 합계 — 주문 시점 스냅샷(supplyUnit) 우선, 없으면 현재 제품의 도매가
 function _csOrderSupply(o){ return (o.items||[]).reduce((s,it)=>{ const p=_csProducts.find(x=>x.id===it.productId); const u=(it.supplyUnit!=null)?it.supplyUnit:(p?(p.salePrice||0):0); return s+u*(it.qty||0); },0); }
+// 고객이 따로 낸 배송비(건당) — 고객 결제금액에 포함되지 않아 마진에 더해 계산한다. 배송처의 custShip 설정이 우선이고,
+// 설정이 없으면 비츠온은 3,000원(2026-12-08 사용자 지정). 저장된 주문 값은 바꾸지 않고 계산에서만 더한다.
+function _csCustShipOf(vendors, vid){
+  const v=(Array.isArray(vendors)?vendors:[]).find(x=>x.id===vid); if(!v) return 0;
+  if(v.custShip!=null && v.custShip!=='') return Math.max(0, Number(v.custShip)||0);
+  return v.name==='비츠온' ? 3000 : 0;
+}
+function _csCustShip(vid){ return _csCustShipOf(_csVendors, vid); }
 function _csOrderMargin(o){
   const cost=(o.vatTotal||0), ship=(o.shipping||0);
   const has=(o.settlement||0)>0;
-  const margin=has?o.settlement-cost-ship:null;
-  const rate=has?margin/o.settlement*100:null;
-  return {cost,ship,has,margin,rate};
+  const add=has?_csCustShip(o.vendorId):0;          // 고객 별도 배송비(비츠온 3,000원 등)
+  const rev=has?o.settlement+add:0;                 // 고객이 실제 지불한 총액 = 결제금액 + 고객 배송비
+  const margin=has?rev-cost-ship:null;
+  const rate=has?margin/rev*100:null;
+  return {cost,ship,has,margin,rate,add,rev};
 }
 
 function csInit(){
@@ -40789,7 +40800,7 @@ function csRenderVHead(){
   el.innerHTML = `
     <div>
       <div class="cs-vhead-name">${v?`🚚 ${_csEsc(v.name)} ${_csTypeTag(t)} <button class="cs-mini-btn" onclick="csOpenVendorModal('${v.id}')">✏️ 편집</button>`:'📦 전체 배송처'}</div>
-      <div class="cs2-desc">${v?`${_CS_FX[t]} · 택배비는 월말 결제`:'왼쪽에서 배송처를 고르면 그 업체만 모아서 봅니다. 마진은 업체 유형별 공식으로 계산됩니다.'}</div>
+      <div class="cs2-desc">${v?`${_CS_FX[t]}${_csCustShip(v.id)>0?` (+ 고객 별도 배송비 ${_csWon(_csCustShip(v.id))}/건 가산)`:''} · 택배비는 월말 결제`:'왼쪽에서 배송처를 고르면 그 업체만 모아서 봅니다. 마진은 업체 유형별 공식으로 계산됩니다.'}</div>
     </div>
     <div class="cs-vhead-stats">
       <div class="cs-vstat"><span class="cs-vstat-lbl">이번달 주문</span><span class="cs-vstat-val">${mo.length}건</span></div>
@@ -40803,6 +40814,7 @@ function csOpenVendorModal(id){
   document.getElementById('csVendorModalTitle').textContent = v ? '✏️ 배송처 수정' : '＋ 위탁 배송처 추가';
   document.getElementById('csVName').value = v?v.name||'':'';
   document.getElementById('csVShipFee').value = v?(v.shipFee??''):'';
+  document.getElementById('csVCustShip').value = v ? (_csCustShip(v.id)||'') : '';
   document.getElementById('csVMemo').value = v?v.memo||'':'';
   document.getElementById('csVDelBtn').style.display = v ? '' : 'none';
   csPickVType(v ? _csVType(v.id) : null);   // 기존 업체는 현재(또는 추정) 유형을 미리 선택, 새 업체는 직접 고르게 비워 둠
@@ -40823,15 +40835,16 @@ async function csConfirmVendor(){
   if(!_csVTypeSel){ toast('거래 유형(위탁 주는 곳 / 위탁 받는 곳)을 선택하세요.'); return; }
   const memo = (document.getElementById('csVMemo').value||'').trim();
   const shipFee = Math.max(0, Math.round(Number(document.getElementById('csVShipFee').value)||0));
+  const custShip = Math.max(0, Math.round(Number(document.getElementById('csVCustShip').value)||0));
   if(_csVendors.some(v=>v.name===name && v.id!==_csEditVendorId)){ toast('이미 있는 배송처명입니다.'); return; }
   if(_csEditVendorId){
     const v = _csVendors.find(x=>x.id===_csEditVendorId);
-    if(v){ v.name=name; v.memo=memo; v.shipFee=shipFee; v.type=_csVTypeSel;
+    if(v){ v.name=name; v.memo=memo; v.shipFee=shipFee; v.type=_csVTypeSel; v.custShip=custShip;
       _csProducts.forEach(p=>{ if(p.vendorId===v.id) p.vendor=name; });   // 표시용 동기화
       await cloudKvSave('consign_products', _csProducts);
     }
   } else {
-    const vd = { id:_csId(), name, memo, shipFee, type:_csVTypeSel };
+    const vd = { id:_csId(), name, memo, shipFee, type:_csVTypeSel, custShip };
     _csVendors.push(vd);
     _csSelVendor = vd.id;
   }
@@ -41016,7 +41029,7 @@ async function csOpenOrderModal(id){
 function csOrderApplyType(){
   const vid = document.getElementById('csOVendor').value, t = _csVType(vid), inc = t==='out' && _csShipIncluded(vid);
   const set=(id,txt)=>{ const el=document.getElementById(id); if(el) el.textContent=txt; };
-  const fx=document.getElementById('csOFx'); if(fx) fx.innerHTML = `${_csTypeTag(t)} <b>${_CS_FX[t]}</b> ${inc?'— 택배비를 포함해 입금받으므로 정산금액은 도매가 × 수량 + 택배비로 자동 채워집니다.':t==='out'?'— 정산금액은 도매가 × 수량으로 자동 채워집니다.':'— 고객 결제금액을 직접 입력하세요.'}`;
+  const fx=document.getElementById('csOFx'); if(fx) fx.innerHTML = `${_csTypeTag(t)} <b>${_CS_FX[t]}</b> ${inc?'— 택배비를 포함해 입금받으므로 정산금액은 도매가 × 수량 + 택배비로 자동 채워집니다.':t==='out'?'— 정산금액은 도매가 × 수량으로 자동 채워집니다.':'— 고객 결제금액을 직접 입력하세요.'}${_csCustShip(vid)>0?` <b>고객이 따로 낸 배송비 ${_csWon(_csCustShip(vid))}</b>가 마진에 더해집니다.`:''}`;
   set('csOSetLbl', inc ? '정산금액 (도매가 합계 + 택배비 · 자동, 필요하면 수정)' : t==='out' ? '정산금액 (도매가 합계 · 자동, 필요하면 수정)' : '고객 결제금액 (고객이 우리에게 결제한 금액)');
   set('csOCostLbl', t==='out' ? '제품원가 합계' : '도매가 합계');
   set('csOGetLbl', t==='out' ? '정산금액 (도매가 합계)' : '고객 결제금액');
@@ -41069,12 +41082,13 @@ function csOrderRecalc(){
   const incShip = (t==='out' && _csShipIncluded(document.getElementById('csOVendor').value)) ? shipNow : 0;   // 리노우: 택배비 포함 입금
   if(t==='out' && !_csOSetManual) setEl.value = supply>0 ? supply+incShip : '';
   const set = Math.max(0, Number(setEl.value)||0), ship = Math.max(0, Number(shipEl.value)||0);
-  const m = set>0 ? set-cost-ship : null;
+  const add = set>0 ? _csCustShip(document.getElementById('csOVendor').value) : 0;   // 고객 별도 배송비(비츠온 3,000 등) 마진에 가산
+  const m = set>0 ? set+add-cost-ship : null;
   document.getElementById('csOItemCnt').textContent = cnt+'개 품목';
   document.getElementById('csOVatPreview').textContent = _csWon(cost);
   document.getElementById('csOGetPreview').textContent = set>0 ? _csWon(set) : '—';
   const mEl=document.getElementById('csOMargin'), rEl=document.getElementById('csORate');
-  mEl.textContent = m==null ? '—' : _csWon(m); rEl.textContent = m==null ? '—' : (m/set*100).toFixed(1)+'%';
+  mEl.textContent = m==null ? '—' : _csWon(m); rEl.textContent = m==null ? '—' : (m/(set+add)*100).toFixed(1)+'%';
   mEl.className = rEl.className = m==null ? '' : (m>=0?'cs-pos':'cs-neg');
 }
 async function csConfirmOrder(){
@@ -41183,7 +41197,7 @@ function csRenderOrders(){
       if(i===0){
         h += `<td ${rs}><input type="number" min="0" class="cs-cell-inp ${m.has?'':'cs-empty-hint'}" value="${o.settlement||''}" placeholder="입력" oninput="csOnSettle('${_csEsc(o.id)}',this.value)" onchange="csSaveOrders()">${auto?`<span class="cs2-auto">${inc?'도매가+택배비 자동':'도매가 자동'}</span>`:''}</td>
           <td ${rs}><input type="number" min="0" class="cs-cell-inp ${(o.shipping||0)?'':'cs-empty-hint'}" value="${o.shipping||''}" placeholder="입력" oninput="csOnShip('${_csEsc(o.id)}',this.value)" onchange="csSaveOrders()"></td>
-          <td ${rs} id="csMargin_${_csEsc(o.id)}" class="${m.margin==null?'':(m.margin>=0?'cs-pos':'cs-neg')}" style="font-weight:700;">${m.margin==null?'—':_csWon(m.margin)}</td>
+          <td ${rs} id="csMargin_${_csEsc(o.id)}" class="${m.margin==null?'':(m.margin>=0?'cs-pos':'cs-neg')}" style="font-weight:700;"${m.add>0?` title="결제금액 + 고객 별도 배송비 ${_csWon(m.add)} 기준"`:''}>${m.margin==null?'—':_csWon(m.margin)}</td>
           <td ${rs} id="csRate_${_csEsc(o.id)}" class="${m.rate==null?'':(m.rate>=0?'cs-pos':'cs-neg')}" style="font-weight:700;">${m.rate==null?'—':m.rate.toFixed(1)+'%'}</td>
           <td ${rs} style="text-align:center;"><button class="cs-icon-btn cs-edit-btn" onclick="csOpenOrderModal('${_csEsc(o.id)}')" title="수정">✏️</button><button class="cs-icon-btn cs-del-btn" onclick="csDeleteOrder('${_csEsc(o.id)}')" title="삭제">🗑</button></td>`;
       }
@@ -41215,7 +41229,7 @@ function csRenderSummary(list){
   list.forEach(o=>{
     const m = _csOrderMargin(o);
     costSum += m.cost; shipSum += m.ship;
-    if(m.has){ setSum+=o.settlement; marginSum+=m.margin; setBase+=o.settlement; }
+    if(m.has){ setSum+=o.settlement; marginSum+=m.margin; setBase+=m.rev; }
   });
   const rate = setBase>0 ? marginSum/setBase*100 : null;
   const setL = document.getElementById('csSumSetL'); if(setL) setL.textContent = (T==='out'?'정산금액 (도매가 합계)':T==='in'?'고객 결제금액':'정산·결제금액')+' 합계';
@@ -41359,7 +41373,7 @@ function csRenderAnalysis(){
   document.getElementById('csAnHm').innerHTML = h;
 
   // 3) 마진율 추이 (정산·결제금액이 입력된 주문만)
-  const rate = list => { const b=list.filter(o=>o.settlement>0); const s=b.reduce((a,o)=>a+o.settlement,0); return s? b.reduce((a,o)=>a+mar(o),0)/s*100 : null; };
+  const rate = list => { const b=list.filter(o=>o.settlement>0); const s=b.reduce((a,o)=>a+_csOrderMargin(o).rev,0); return s? b.reduce((a,o)=>a+mar(o),0)/s*100 : null; };
   const series = vs.map(v=>({ name:v.name, col:_csVColor(v.id), w:1.8, pts:M.map(m=>rate(OL.filter(o=>o.vendorId===v.id&&inM(o,m)))) }));
   if(vs.length>1) series.push({ name:'전체', col:'var(--tx)', w:3.2, pts:M.map(m=>rate(OL.filter(o=>inM(o,m)))) });
   const allv = series.flatMap(s=>s.pts).filter(x=>x!=null);
