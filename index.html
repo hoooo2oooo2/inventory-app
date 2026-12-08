@@ -5078,9 +5078,9 @@ html.mob-native .lcr-det-val{font-size:15px;}
    <!-- 왼쪽: 위탁 배송처 목록(유형별 그룹) -->
    <aside class="cs2-rail">
     <div class="cs2-rail-h">🚚 위탁 배송처 <span class="cs-count" id="csVendorCnt">0</span></div>
-    <input class="cs2-rail-q" id="csVendorSearch" placeholder="배송처 검색" autocomplete="off" oninput="csRenderVendorChips()">
+    <input class="cs2-rail-q" id="csVendorSearch" placeholder="업체 검색" autocomplete="off" oninput="csRenderVendorChips()">
     <div class="cs2-vl" id="csVendorChips"></div>
-    <button class="cs2-addv" onclick="csOpenVendorModal()">＋ 배송처 추가</button>
+    <button class="cs2-addv" onclick="csOpenVendorModal()">＋ 위탁업체 추가</button>
    </aside>
 
    <div class="cs2-main">
@@ -6098,7 +6098,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
 <!-- 위탁: 배송처 추가/수정 모달 -->
 <div id="csVendorModal" class="pc-modal-bg">
   <div style="background:var(--bg);border-radius:14px;padding:24px;width:min(94vw,560px);max-height:92vh;overflow-y:auto;box-shadow:0 8px 32px rgba(0,0,0,.2);">
-    <div id="csVendorModalTitle" style="font-size:15px;font-weight:700;color:var(--tx);margin-bottom:18px;">＋ 위탁 배송처 추가</div>
+    <div id="csVendorModalTitle" style="font-size:15px;font-weight:700;color:var(--tx);margin-bottom:18px;">＋ 위탁업체 추가</div>
     <div style="display:grid;gap:10px;">
       <div><div class="pc-lbl">배송처명</div><input type="text" id="csVName" class="pc-inp" placeholder="예: 비츠온" autocomplete="off"/></div>
       <div><div class="pc-lbl">기본 택배비 (원) <span style="font-weight:400;color:var(--tx2);">— 발주서·엑셀 업로드 시 택배비가 비어 있으면 건당 부과</span></div><input type="number" id="csVShipFee" class="pc-inp" placeholder="3000" min="0"/></div>
@@ -40775,7 +40775,7 @@ function csRenderVendorChips(){
       </div>`;
     }).join('');
   });
-  if(!_csVendors.length) h += `<div class="cs-empty" style="padding:18px 8px;font-size:12px;">＋ 배송처를 추가해 시작하세요</div>`;
+  if(!_csVendors.length) h += `<div class="cs-empty" style="padding:18px 8px;font-size:12px;">＋ 위탁업체를 추가해 시작하세요</div>`;
   wrap.innerHTML = h;
 }
 function csSelectVendor(id){
@@ -40811,7 +40811,7 @@ function csRenderVHead(){
 function csOpenVendorModal(id){
   _csEditVendorId = id||null;
   const v = id ? _csVendors.find(x=>x.id===id) : null;
-  document.getElementById('csVendorModalTitle').textContent = v ? '✏️ 배송처 수정' : '＋ 위탁 배송처 추가';
+  document.getElementById('csVendorModalTitle').textContent = v ? '✏️ 배송처 수정' : '＋ 위탁업체 추가';
   document.getElementById('csVName').value = v?v.name||'':'';
   document.getElementById('csVShipFee').value = v?(v.shipFee??''):'';
   document.getElementById('csVCustShip').value = v ? (_csCustShip(v.id)||'') : '';
@@ -40892,7 +40892,7 @@ function csRenderProducts(){
   if(q) list = list.filter(p => [_csVendorName(p.vendorId),p.cat,p.name,p.code].some(v => (v||'').toLowerCase().includes(q)));
   document.getElementById('csProdCount').textContent = list.length;
   const card = document.getElementById('csProdCard');
-  if(!_csVendors.length){ card.innerHTML = `<div class="cs-empty">먼저 왼쪽 <b>[＋ 배송처 추가]</b>로 위탁 배송처를 추가하세요.</div>`; return; }
+  if(!_csVendors.length){ card.innerHTML = `<div class="cs-empty">먼저 왼쪽 <b>[＋ 위탁업체 추가]</b>로 위탁업체를 추가하세요.</div>`; return; }
   if(!list.length){ card.innerHTML = `<div class="cs-empty">${_csProducts.length?'검색 결과가 없습니다.':'등록된 제품이 없습니다. <b>[＋ 제품 추가]</b>로 등록하세요.'}</div>`; return; }
 
   // 판매량 집계(이번달·누적·마지막 주문일) — 주문의 items 기준
@@ -40929,7 +40929,7 @@ function csRenderProducts(){
       </tr>`;}).join('')}</tbody></table></div>`;
 }
 function csOpenProdModal(id){
-  if(!_csVendors.length){ toast('먼저 [＋ 배송처 추가]로 위탁 배송처를 추가하세요.'); return; }
+  if(!_csVendors.length){ toast('먼저 [＋ 위탁업체 추가]로 위탁업체를 추가하세요.'); return; }
   _csEditProdId = id||null;
   const p = id ? _csProducts.find(x=>x.id===id) : null;
   document.getElementById('csProdModalTitle').textContent = p ? '✏️ 제품 수정' : '＋ 제품 추가';
@@ -40998,7 +40998,7 @@ function csDeleteProd(id){
 // ── 주문·거래 리스트 (한 주문에 여러 제품) ──
 let _csOrderQty = {};   // 모달 작업용 {productId: qty}
 async function csOpenOrderModal(id){
-  if(!_csVendors.length){ toast('먼저 [＋ 배송처 추가]로 위탁 배송처를 추가하세요.'); return; }
+  if(!_csVendors.length){ toast('먼저 [＋ 위탁업체 추가]로 위탁업체를 추가하세요.'); return; }
   if(!_csProducts.length){ toast('먼저 [제품 세팅]에서 제품을 등록하세요.'); return; }
   // 다른 PC에서 방금 단가를 바꿨을 수 있으므로, 주문을 시작하기 전 제품 단가를 최신으로 다시 받아온다
   // (기존 주문의 저장된 단가는 그대로 두고, 이 화면에서 "새로 담는" 수량만 최신가로 계산됨)
@@ -41162,7 +41162,7 @@ function csRenderOrders(){
   document.getElementById('csOrderCount').textContent = list.length;
   const card = document.getElementById('csOrderCard');
   csRenderSummary(list);
-  if(!_csVendors.length){ card.innerHTML = `<div class="cs-empty">먼저 왼쪽 <b>[＋ 배송처 추가]</b>로 위탁 배송처를 추가하세요.</div>`; return; }
+  if(!_csVendors.length){ card.innerHTML = `<div class="cs-empty">먼저 왼쪽 <b>[＋ 위탁업체 추가]</b>로 위탁업체를 추가하세요.</div>`; return; }
   if(!list.length){ card.innerHTML = `<div class="cs-empty">${_csOrders.length?'조건에 맞는 주문이 없습니다.':'저장된 주문이 없습니다. <b>[＋ 주문 추가]</b> 또는 <b>[엑셀 업로드]</b>로 등록하세요.'}</div>`; return; }
   const setLbl = T==='out' ? (_csShipIncluded(_csSelVendor)?'정산금액 (도매가+택배비)':'정산금액 (도매가 합계)') : T==='in' ? '고객 결제금액' : '정산·결제금액';
   const lineHdr = T==='out' ? '<th>제품원가</th><th>도매가</th>' : T==='in' ? '<th>도매가(VAT 포함)</th>' : '<th>원가</th>';
@@ -41454,7 +41454,7 @@ const _CS_XLS_ALIAS = {
 };
 function _csXlsFields(t){ return t==='out' ? ['customer','phone','addr','prod','qty','ship'] : ['customer','phone','addr','prod','qty','pay','ship']; }
 function csXlsOpen(){
-  if(!_csVendors.length){ toast('먼저 [＋ 배송처 추가]로 위탁 배송처를 추가하세요.'); return; }
+  if(!_csVendors.length){ toast('먼저 [＋ 위탁업체 추가]로 위탁업체를 추가하세요.'); return; }
   if(typeof XLSX==='undefined'){ toast('엑셀 라이브러리를 불러오는 중입니다. 잠시 후 다시 시도하세요.'); return; }
   _csXls = null;
   const sel = document.getElementById('csXlsVendor');
