@@ -32103,13 +32103,17 @@ async function propagateBdPriceChange(bdRow, oldPrice, effDate){
 // 개별 저장(단가 수정 모달)에서 호출되면 revenue에도 바로 전파한다.
 // 구성품의 최신 백데이터 행을 찾음 — bdId(고유id)가 있으면 그걸로 정확히, 없으면(구버전 데이터) 코드로 폴백
 // ss소장 같은 공용코드는 코드만으론 특정 상품을 못 찾으므로 반드시 bdId 우선이어야 함
-function _bdResolveComboItemSrc(it, bdMap){
-  if(it.bdId!=null){
-    const byId=_bdData.find(r=>String(r.id)===String(it.bdId));
-    if(byId) return byId;
-  }
-  return bdMap[String(it.code||'').toLowerCase()] || null;
+// ownerId: 이 구성품을 담고 있는 세트 행의 id — 구성품이 세트 자기 자신으로 해석되면(자기참조) null을 돌려준다.
+//   자기참조를 허용하면 재계산 때마다 "단가 = 수량 × 자기 단가"가 되어 W-393(2개입)처럼 2배씩 늘어 천문학적 금액이 된다(2026-12-08 사고).
+function _bdResolveComboItemSrc(it, bdMap, ownerId){
+  let src=null;
+  if(it.bdId!=null) src=_bdData.find(r=>String(r.id)===String(it.bdId)) || null;
+  if(!src) src=bdMap[String(it.code||'').toLowerCase()] || null;
+  if(src && ownerId!=null && String(src.id)===String(ownerId)) return null;
+  return src;
 }
+// 세트 합계로 말이 안 되는 값(무한/음수/1억 초과)은 저장하지 않는다
+function _bdComboPriceSane(p){ return typeof p==='number' && isFinite(p) && p>=0 && p<=100000000; }
 // changedCode 인자는 더 이상 매칭에 쓰지 않음(공용코드 오매칭 방지) — 호출될 때마다 전체 세트를 다시 점검
 async function recalcComboRowsUsingCode(changedCode, effDate){
   const bdMap=getBdMap();
@@ -32117,14 +32121,16 @@ async function recalcComboRowsUsingCode(changedCode, effDate){
     if(!Array.isArray(row.comboItems) || !row.comboItems.length) continue;
     const oldPrice=row.price;
     let changed=false;
+    const prevItems = row.comboItems;
     row.comboItems = row.comboItems.map(it=>{
-      const src=_bdResolveComboItemSrc(it, bdMap);
+      const src=_bdResolveComboItemSrc(it, bdMap, row.id);
       const latest = src && src.price!=null ? src.price : it.unitPrice;
       if(latest!==it.unitPrice) changed=true;
       return {...it, unitPrice:latest};
     });
     const newPrice = row.comboItems.reduce((a,it)=>a+(Number(it.unitPrice)||0)*(Number(it.qty)||0),0);
     if(newPrice===oldPrice && !changed) continue;
+    if(!_bdComboPriceSane(newPrice)){ console.warn('세트 재계산 값이 비정상이라 저장하지 않음:',row.code,newPrice); row.comboItems=prevItems; continue; }
     row.price=newPrice;
     try{
       await saveBdToSupabase(row, true);
@@ -32139,14 +32145,16 @@ async function recalcAllComboPrices(){
   for(const row of _bdData){
     if(!Array.isArray(row.comboItems) || !row.comboItems.length) continue;
     let changed=false;
+    const prevItems = row.comboItems;
     row.comboItems = row.comboItems.map(it=>{
-      const src=_bdResolveComboItemSrc(it, bdMap);
+      const src=_bdResolveComboItemSrc(it, bdMap, row.id);
       const latest = src && src.price!=null ? src.price : it.unitPrice;
       if(latest!==it.unitPrice) changed=true;
       return {...it, unitPrice:latest};
     });
     const newPrice = row.comboItems.reduce((a,it)=>a+(Number(it.unitPrice)||0)*(Number(it.qty)||0),0);
     if(newPrice===row.price && !changed) continue;
+    if(!_bdComboPriceSane(newPrice)){ console.warn('세트 재계산 값이 비정상이라 저장하지 않음:',row.code,newPrice); row.comboItems=prevItems; continue; }
     row.price=newPrice;
     try{ await saveBdToSupabase(row, true); }
     catch(e){ console.warn('세트상품 일괄 재계산 저장 실패:',row.code,e); }
@@ -32754,7 +32762,7 @@ function bdOpenComboModalCommon(r, initialItems, isConvert){
   // 구성품 단가는 항상 최신 백데이터 기준으로 다시 조회해서 보여줌 (bdId 우선 — 공용코드 오매칭 방지)
   const bdMap=getBdMap();
   _bdComboItemsBuf=(initialItems||[]).map(it=>{
-    const src=_bdResolveComboItemSrc(it, bdMap);
+    const src=_bdResolveComboItemSrc(it, bdMap, r.id);
     return {code:(src&&src.code)||it.code, name:(src&&src.name)||it.name, qty:it.qty, unitPrice:(src&&src.price!=null)?src.price:it.unitPrice, bdId:it.bdId!=null?it.bdId:(src&&src.id)};
   });
   const hint=document.getElementById('bdComboOldPriceHint');
@@ -32814,7 +32822,7 @@ function bdComboItemSearch(){
   if(_bdComboPickedRow && (_bdComboPickedRow.name||'').toLowerCase()!==q) _bdComboPickedRow=null;
   bdComboItemPreview();
   if(!q){ box.style.display='none'; box.innerHTML=''; return; }
-  const list=_bdData.filter(r=>!(r.comboItems&&r.comboItems.length) &&
+  const list=_bdData.filter(r=>!(r.comboItems&&r.comboItems.length) && !(_bdComboEditKey!=null && String(r.id)===String(_bdComboEditKey)) &&
     ((r.code||'').toLowerCase().includes(q) || (r.name||'').toLowerCase().includes(q))
   ).slice(0,30);
   if(!list.length){ box.innerHTML=`<div class="bd-combo-drop-empty">"${_bdEscHtml(q)}" 검색 결과가 없습니다.</div>`; box.style.display='block'; return; }
@@ -32858,6 +32866,7 @@ function bdComboAddItem(){
     match=matches[0];
   }
   if(match.comboItems && match.comboItems.length){ alert('세트제품은 다른 세트의 구성품으로 추가할 수 없습니다.'); return; }
+  if(_bdComboEditKey!=null && String(match.id)===String(_bdComboEditKey)){ alert('세트 자기 자신은 구성품으로 추가할 수 없습니다.\n(단가가 재계산될 때마다 2배씩 불어나는 오류가 납니다)\n낱개(1개입) 상품을 먼저 백데이터에 등록한 뒤 그 상품을 추가하세요.'); return; }
   const exist=_bdComboItemsBuf.find(it=>String(it.bdId)===String(match.id));
   if(exist){ exist.qty+=qty; }
   else { _bdComboItemsBuf.push({code:match.code, name:match.name, qty, unitPrice:match.price!=null?match.price:0, bdId:match.id}); }
@@ -32900,6 +32909,8 @@ async function saveBdCombo(){
   if(!_bdComboItemsBuf.length){ alert('구성품을 1개 이상 추가하세요.'); return; }
   if(!_bdRgPrecheck('combo')) return;
   const price=_bdComboItemsBuf.reduce((a,it)=>a+(Number(it.unitPrice)||0)*(Number(it.qty)||0),0);
+  if(editKey && _bdComboItemsBuf.some(it=>String(it.bdId)===String(editKey) || (it.bdId==null && String(it.code||'').toLowerCase()===code.toLowerCase()))){ alert('세트 자기 자신이 구성품에 들어 있습니다. 그 구성품을 ×로 삭제하고 낱개(1개입) 상품을 추가하세요.'); return; }
+  if(!_bdComboPriceSane(price)){ alert('구성품 합계가 비정상입니다('+price+'). 구성품 단가를 확인하세요.'); return; }
   const comboItems=_bdComboItemsBuf.map(it=>({...it}));
   const saveBtn=document.querySelector('#bdComboModal .btn-pr');
   if(saveBtn){saveBtn.disabled=true;saveBtn.textContent='저장 중...';}
@@ -40259,7 +40270,9 @@ function cmbAddChecked(basis){
     // 요청한 기준 단가가 비었거나 0이면, 다른 기준 단가가 있을 때 그쪽으로 자동 대체 (한국단가 0 → 공급가 / 공급가 0 → 한국단가×1.1)
     const has = v => v!=null && Number(v)>0;
     let useBasis = basis;
-    if(!has(basis==='arrival' ? p.arrival : p.supply) && has(basis==='arrival' ? p.supply : p.arrival)){
+    // 백데이터 연동(SS) 제품의 공급가는 이미 부가세 포함 금액 → '한국단가로 계산'이어도 ×1.1 하지 않고 그 금액(공급가 기준)을 그대로 사용
+    if(basis==='arrival' && p.bdLinked && has(p.supply)){ useBasis = 'supply'; }
+    else if(!has(basis==='arrival' ? p.arrival : p.supply) && has(basis==='arrival' ? p.supply : p.arrival)){
       useBasis = basis==='arrival' ? 'supply' : 'arrival';
       fallback++;
     }
