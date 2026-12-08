@@ -5133,7 +5133,11 @@ html.mob-native .lcr-det-val{font-size:15px;}
       <div class="cs-toolbar">
         <div class="cs-title">🧾 주문·거래 리스트 <span class="cs-count" id="csOrderCount">0</span></div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button class="cs-mini-btn" onclick="csOrderMonthMove(-1)" title="이전 달">‹</button>
           <input type="month" class="cs-search" id="csOrderMonth" style="width:150px;" onchange="csRenderOrders()" title="월별 보기 (비우면 전체)"/>
+          <button class="cs-mini-btn" onclick="csOrderMonthMove(1)" title="다음 달">›</button>
+          <button class="cs-mini-btn" onclick="csOrderMonthSet('now')" title="이번 달로">이번달</button>
+          <button class="cs-mini-btn" onclick="csOrderMonthSet('')" title="월 제한 없이 전체 보기">전체</button>
           <input class="cs-search" id="csOrderSearch" placeholder="고객명·연락처·주소·제품 검색" autocomplete="off" oninput="csRenderOrders()"/>
           <button class="cs-add-btn" id="csRinoUploadBtn" style="display:none;background:var(--emerald-600);" onclick="document.getElementById('csRinoFileInput').click()" title="리노우 발주서 형식(수취인·연락처·주소·상품명·수량) → 주문 등록 + 거래명세서">📤 리노우 발주서</button>
           <input type="file" id="csRinoFileInput" accept=".xlsx,.xls" style="display:none;" onchange="csRinoPickFile(event)">
@@ -6233,7 +6237,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
       <span style="font-size:12px;color:var(--tx2);">택배건수 · <b id="csRinoSumCnt" style="color:var(--tx);">0건</b></span>
       <span style="font-size:12px;color:var(--tx2);">발생금액(원가) · <b id="csRinoSumCost" style="color:var(--tx);">0원</b></span>
       <span style="font-size:12px;color:var(--tx2);">배송비 합계 · <b id="csRinoSumShip" style="color:var(--amber-600);">0원</b></span>
-      <span style="font-size:12px;color:var(--tx2);">리노우 납품금액(정산) · <b id="csRinoSumSettle" style="color:var(--brand);">0원</b></span>
+      <span style="font-size:12px;color:var(--tx2);">정산금액(납품가 + 택배비) · <b id="csRinoSumSettle" style="color:var(--brand);">0원</b></span>
     </div>
     <div style="display:flex;gap:8px;margin-top:16px;">
       <button onclick="csRinoCloseModal()" style="flex:1;padding:10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx2);font-size:13px;cursor:pointer;">취소</button>
@@ -40662,6 +40666,8 @@ function _csVendorName(id){ const v=_csVendors.find(x=>x.id===id); return v?v.na
 const _CS_TLBL = {out:'위탁 주는 곳', in:'위탁 받는 곳'};
 const _CS_FX = {out:'마진 = 도매가(받는 금액) − 제품원가 − 택배비', in:'마진 = 고객 결제금액 − 도매가 − 택배비'};
 function _csVType(vid){ const v=_csVendors.find(x=>x.id===vid); if(!v) return 'in'; return (v.type==='out'||v.type==='in') ? v.type : (v.name==='리노우' ? 'out' : 'in'); }
+// 리노우는 택배비를 포함해서 입금한다 → 정산금액 = 도매가 합계 + 택배비 (리노우만 해당, 다른 배송처는 그대로)
+function _csShipIncluded(vid){ return _csVendorName(vid)==='리노우'; }
 function _csTypeGuessed(v){ return !(v && (v.type==='out'||v.type==='in')); }
 function _csTypeTag(t){ return `<span class="cs2-tag cs2-t-${t}">${t==='out'?'📤 주는 곳':'📥 받는 곳'}</span>`; }
 function _csVColor(vid){ const i=_csVendors.findIndex(x=>x.id===vid); return _CS_COLORS[(i<0?0:i)%_CS_COLORS.length]; }
@@ -41002,15 +41008,16 @@ async function csOpenOrderModal(id){
   document.getElementById('csOSet').value = (o && o.settlement) ? o.settlement : '';
   document.getElementById('csOShip').value = (o && o.shipping) ? o.shipping : '';
   // 수정 때: 위탁 주는 곳이고 저장된 정산금액이 도매가 합계와 같으면 자동 계산을 이어가고, 다르면(직접 고친 값) 건드리지 않는다
-  _csOSetManual = !!(o && o.settlement>0 && !(_csVType(o.vendorId)==='out' && Math.round(_csOrderSupply(o))===Math.round(o.settlement)));
+  //  리노우는 정산금액 = 도매가 합계 + 택배비. 예전에 저장된 값(도매가 합계만)은 직접 입력한 값으로 보고 건드리지 않는다.
+  _csOSetManual = !!(o && o.settlement>0 && !(_csVType(o.vendorId)==='out' && Math.round(_csOrderSupply(o)+(_csShipIncluded(o.vendorId)?(o.shipping||0):0))===Math.round(o.settlement)));
   csOrderApplyType(); csOrderRenderPicker(); csOrderRecalc();
   document.getElementById('csOrderModal').style.display='flex';
 }
 function csOrderApplyType(){
-  const t = _csVType(document.getElementById('csOVendor').value);
+  const vid = document.getElementById('csOVendor').value, t = _csVType(vid), inc = t==='out' && _csShipIncluded(vid);
   const set=(id,txt)=>{ const el=document.getElementById(id); if(el) el.textContent=txt; };
-  const fx=document.getElementById('csOFx'); if(fx) fx.innerHTML = `${_csTypeTag(t)} <b>${_CS_FX[t]}</b> ${t==='out'?'— 정산금액은 도매가 × 수량으로 자동 채워집니다.':'— 고객 결제금액을 직접 입력하세요.'}`;
-  set('csOSetLbl', t==='out' ? '정산금액 (도매가 합계 · 자동, 필요하면 수정)' : '고객 결제금액 (고객이 우리에게 결제한 금액)');
+  const fx=document.getElementById('csOFx'); if(fx) fx.innerHTML = `${_csTypeTag(t)} <b>${_CS_FX[t]}</b> ${inc?'— 택배비를 포함해 입금받으므로 정산금액은 도매가 × 수량 + 택배비로 자동 채워집니다.':t==='out'?'— 정산금액은 도매가 × 수량으로 자동 채워집니다.':'— 고객 결제금액을 직접 입력하세요.'}`;
+  set('csOSetLbl', inc ? '정산금액 (도매가 합계 + 택배비 · 자동, 필요하면 수정)' : t==='out' ? '정산금액 (도매가 합계 · 자동, 필요하면 수정)' : '고객 결제금액 (고객이 우리에게 결제한 금액)');
   set('csOCostLbl', t==='out' ? '제품원가 합계' : '도매가 합계');
   set('csOGetLbl', t==='out' ? '정산금액 (도매가 합계)' : '고객 결제금액');
 }
@@ -41058,7 +41065,9 @@ function csOrderRecalc(){
     if(p && qty>0){ cost += p.vat*qty; supply += (p.salePrice||0)*qty; cnt++; }
   });
   const setEl = document.getElementById('csOSet'), shipEl = document.getElementById('csOShip');
-  if(t==='out' && !_csOSetManual) setEl.value = supply>0 ? supply : '';
+  const shipNow = Math.max(0, Number(shipEl.value)||0);
+  const incShip = (t==='out' && _csShipIncluded(document.getElementById('csOVendor').value)) ? shipNow : 0;   // 리노우: 택배비 포함 입금
+  if(t==='out' && !_csOSetManual) setEl.value = supply>0 ? supply+incShip : '';
   const set = Math.max(0, Number(setEl.value)||0), ship = Math.max(0, Number(shipEl.value)||0);
   const m = set>0 ? set-cost-ship : null;
   document.getElementById('csOItemCnt').textContent = cnt+'개 품목';
@@ -41117,7 +41126,21 @@ function _csOrderFilter(){
   });
   return list;
 }
+// 주문·거래 리스트 월 선택 — 처음 열 때 이번 달로 지정. ‹ › 로 월 이동, '전체'는 월 제한 없음
+let _csMonthInit = false;
+function csOrderMonthMove(delta){
+  const el = document.getElementById('csOrderMonth'); if(!el) return;
+  let [y,m] = (el.value || _csToday().slice(0,7)).split('-').map(Number);
+  m += delta; if(m<1){ m=12; y--; } else if(m>12){ m=1; y++; }
+  el.value = `${y}-${pad(m)}`; csRenderOrders();
+}
+function csOrderMonthSet(v){
+  const el = document.getElementById('csOrderMonth'); if(!el) return;
+  el.value = v==='now' ? _csToday().slice(0,7) : ''; csRenderOrders();
+}
 function csRenderOrders(){
+  const mEl = document.getElementById('csOrderMonth');
+  if(mEl && !_csMonthInit){ mEl.value = _csToday().slice(0,7); _csMonthInit = true; }
   const showV = _csSelVendor==='ALL';
   const T = _csSelType();
   let list = _csOrderFilter();
@@ -41127,7 +41150,7 @@ function csRenderOrders(){
   csRenderSummary(list);
   if(!_csVendors.length){ card.innerHTML = `<div class="cs-empty">먼저 왼쪽 <b>[＋ 배송처 추가]</b>로 위탁 배송처를 추가하세요.</div>`; return; }
   if(!list.length){ card.innerHTML = `<div class="cs-empty">${_csOrders.length?'조건에 맞는 주문이 없습니다.':'저장된 주문이 없습니다. <b>[＋ 주문 추가]</b> 또는 <b>[엑셀 업로드]</b>로 등록하세요.'}</div>`; return; }
-  const setLbl = T==='out' ? '정산금액 (도매가 합계)' : T==='in' ? '고객 결제금액' : '정산·결제금액';
+  const setLbl = T==='out' ? (_csShipIncluded(_csSelVendor)?'정산금액 (도매가+택배비)':'정산금액 (도매가 합계)') : T==='in' ? '고객 결제금액' : '정산·결제금액';
   const lineHdr = T==='out' ? '<th>제품원가</th><th>도매가</th>' : T==='in' ? '<th>도매가(VAT 포함)</th>' : '<th>원가</th>';
   const miss = '<span class="cs2-pill cs2-p-miss">미입력</span>';
   let h = `<div class="cs2-tw"><table class="cs-table cs-order-table" style="min-width:1260px;"><thead><tr>
@@ -41141,7 +41164,8 @@ function csRenderOrders(){
     const ot = _csVType(o.vendorId);
     const items = (o.items&&o.items.length) ? o.items : [{productName:'—',qty:0,vatTotal:0}];
     const n = items.length, rs = `rowspan="${n}"`;
-    const auto = ot==='out' && o.settlement>0 && Math.round(_csOrderSupply(o))===Math.round(o.settlement);
+    const inc = _csShipIncluded(o.vendorId);   // 리노우: 정산금액 = 도매가 합계 + 택배비
+    const auto = ot==='out' && o.settlement>0 && Math.round(_csOrderSupply(o)+(inc?(o.shipping||0):0))===Math.round(o.settlement);
     items.forEach((it,i)=>{
       const p = _csProducts.find(x=>x.id===it.productId);
       const lineCost = it.vatTotal!=null ? it.vatTotal : (it.vatUnit||0)*(it.qty||0);
@@ -41157,7 +41181,7 @@ function csRenderOrders(){
       h += `<td class="cs-name">${_csEsc(it.productName||'')}${it.productCode?`<span style="font-weight:400;color:var(--tx2);font-size:11px;font-family:ui-monospace,monospace;"> (${_csEsc(it.productCode)})</span>`:''}</td><td>${it.qty||0}</td>`;
       h += (T==='out' ? `<td>${_csWon(lineCost)}</td><td>${_csWon(lineSup)}</td>` : `<td>${_csWon(lineCost)}</td>`);
       if(i===0){
-        h += `<td ${rs}><input type="number" min="0" class="cs-cell-inp ${m.has?'':'cs-empty-hint'}" value="${o.settlement||''}" placeholder="입력" oninput="csOnSettle('${_csEsc(o.id)}',this.value)" onchange="csSaveOrders()">${auto?'<span class="cs2-auto">도매가 자동</span>':''}</td>
+        h += `<td ${rs}><input type="number" min="0" class="cs-cell-inp ${m.has?'':'cs-empty-hint'}" value="${o.settlement||''}" placeholder="입력" oninput="csOnSettle('${_csEsc(o.id)}',this.value)" onchange="csSaveOrders()">${auto?`<span class="cs2-auto">${inc?'도매가+택배비 자동':'도매가 자동'}</span>`:''}</td>
           <td ${rs}><input type="number" min="0" class="cs-cell-inp ${(o.shipping||0)?'':'cs-empty-hint'}" value="${o.shipping||''}" placeholder="입력" oninput="csOnShip('${_csEsc(o.id)}',this.value)" onchange="csSaveOrders()"></td>
           <td ${rs} id="csMargin_${_csEsc(o.id)}" class="${m.margin==null?'':(m.margin>=0?'cs-pos':'cs-neg')}" style="font-weight:700;">${m.margin==null?'—':_csWon(m.margin)}</td>
           <td ${rs} id="csRate_${_csEsc(o.id)}" class="${m.rate==null?'':(m.rate>=0?'cs-pos':'cs-neg')}" style="font-weight:700;">${m.rate==null?'—':m.rate.toFixed(1)+'%'}</td>
@@ -41565,7 +41589,7 @@ function csXlsRender(){
   const regGroups=b.groups.filter(g=>!b.dups.has(g) && g.items.some(it=>it.productId));
   document.getElementById('csXlsSum').textContent = `총 ${b.rows.length}행 → 주문 ${b.groups.length}건으로 묶임 · 등록 대상 ${regGroups.length}건`;
   document.getElementById('csXlsOkBtn').disabled = !regGroups.length;
-  document.getElementById('csXlsNote').innerHTML = (t==='out' ? '· 위탁 주는 곳: 정산금액은 제품 세팅의 <b>도매가 × 수량</b>으로 자동 계산합니다. 도매가가 비어 있는 제품은 정산금액이 0원으로 들어갑니다.' : '· 위탁 받는 곳: 엑셀의 <b>고객 결제금액</b>(같은 고객 줄은 합산)을 정산·결제금액으로 저장합니다.')
+  document.getElementById('csXlsNote').innerHTML = (t==='out' ? ('· 위탁 주는 곳: 정산금액은 제품 세팅의 <b>도매가 × 수량</b>으로 자동 계산합니다.'+(_csShipIncluded(x.vendorId)?' 이 배송처는 택배비를 포함해 입금받으므로 <b>택배비까지 더한 금액</b>이 정산금액이 됩니다.':'')+' 도매가가 비어 있는 제품은 정산금액이 0원으로 들어갑니다.') : '· 위탁 받는 곳: 엑셀의 <b>고객 결제금액</b>(같은 고객 줄은 합산)을 정산·결제금액으로 저장합니다.')
     + '<br>· 같은 고객명·연락처·주소 줄은 한 주문(상품 여러 줄)으로 묶고, 택배비는 그 고객 줄 중 가장 큰 값을 1회 적용합니다(비어 있으면 아래 "택배비 기본값"). · 제품 미매칭 행은 드롭다운으로 직접 고르면 등록되고, 매칭 결과는 다음 업로드부터 자동 적용됩니다. · 중복 의심(같은 배송처·고객명·제품·수량)은 제외됩니다.';
 }
 async function csXlsConfirm(){
@@ -41585,8 +41609,9 @@ async function csXlsConfirm(){
     const newOrders=usable.map(g=>{
       const items=g.items.filter(it=>it.productId).map(it=>{ const p=_csProducts.find(q=>q.id===it.productId); return { productId:p.id, productName:p.name, productCode:p.code||'', vatUnit:p.vat, qty:it.qty, vatTotal:p.vat*it.qty, supplyUnit:p.salePrice||0 }; });
       const vatTotal=items.reduce((s,it)=>s+it.vatTotal,0);
-      const settlement = t==='out' ? items.reduce((s,it)=>s+(it.supplyUnit||0)*it.qty,0) : Math.max(0,g.pay);
-      return { id:_csId(), vendorId:vendor.id, date, customer:g.customer, phone:g.phone, addr:g.addr, items, vatTotal, shipping:(g.ship>0?g.ship:defShip), settlement, author:(window.__CURRENT_USER&&window.__CURRENT_USER.name)||'', source:'xlsx_import' };
+      const shipping = g.ship>0 ? g.ship : defShip;
+      const settlement = t==='out' ? items.reduce((s,it)=>s+(it.supplyUnit||0)*it.qty,0) + (_csShipIncluded(vendor.id)?shipping:0) : Math.max(0,g.pay);   // 리노우: 택배비 포함 입금
+      return { id:_csId(), vendorId:vendor.id, date, customer:g.customer, phone:g.phone, addr:g.addr, items, vatTotal, shipping, settlement, author:(window.__CURRENT_USER&&window.__CURRENT_USER.name)||'', source:'xlsx_import' };
     });
     // 다른 PC와의 동시저장 레이스를 피하기 위해 최신본을 다시 받아 병합. 최신본을 못 읽었는데 기존 주문이 있으면 덮어쓰기 위험이라 중단한다.
     const fresh=await cloudKvLoad('consign_orders');
@@ -41734,6 +41759,8 @@ function csRinoRecalcAndRender(){
         <span class="cs-rino-item-raw" title="엑셀 원본 상품명: ${_csEsc(it.raw)}">엑셀: ${_csEsc(it.raw)}${p?` · 납품가 ${p.salePrice?_csWon(p.salePrice):'미등록'}`:''}</span>
       </div>`;
     }).join('');
+    // 리노우는 택배비를 포함해서 입금하므로 정산금액 = 납품가 합계 + 택배비(건당)
+    if(g.items.some(it=>it.productId)) gSettle += shipFee;
     settleSum += gSettle;
     return `<div class="cs-rino-grp">
       <div class="cs-rino-grp-head">
@@ -41800,7 +41827,8 @@ ${_csRinoDupMsg(dupGroups)}
       return { productId:p.id, productName:p.name, productCode:p.code||'', vatUnit:p.vat, qty:it.qty, vatTotal:p.vat*it.qty, supplyUnit:p.salePrice||0 };
     });
     const vatTotal = items.reduce((s,it)=>s+it.vatTotal,0);
-    const settlement = items.reduce((s,it)=>{ const p=_csProducts.find(x=>x.id===it.productId); return s+(p.salePrice||0)*it.qty; },0);
+    // 리노우는 택배비를 포함해 입금 → 정산금액 = 납품가 합계 + 택배비
+    const settlement = items.reduce((s,it)=>{ const p=_csProducts.find(x=>x.id===it.productId); return s+(p.salePrice||0)*it.qty; },0) + shipFee;
     return { id:_csId(), vendorId:vendor.id, date, customer:g.customer, phone:g.phone, addr:g.addr,
       items, vatTotal, shipping:shipFee, settlement, author:(window.__CURRENT_USER&&window.__CURRENT_USER.name)||'', source:'rino_import' };
   });
