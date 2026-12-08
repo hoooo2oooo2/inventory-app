@@ -41375,11 +41375,11 @@ function csRenderAnalysis(){
   if(!hasAny){ chartEl.innerHTML = empty; document.getElementById('csAnLegend').innerHTML=''; }
   else {
     const mx = Math.max(1,...tot.map(Math.abs));
-    const W0=560,H0=230,pl=44,pb=26,bw=Math.max(14,Math.min(54,(W0-pl-10)/M.length-14));
+    const W0=560,H0=230,pl=44,pb=26,T=26,bw=Math.max(14,Math.min(54,(W0-pl-10)/M.length-14));
     let svg = `<svg viewBox="0 0 ${W0} ${H0}" width="100%" style="display:block">`;
-    for(let i=0;i<=4;i++){ const y=10+(H0-pb-10)*(1-i/4); svg += `<line x1="${pl}" x2="${W0}" y1="${y}" y2="${y}" stroke="var(--bd)"/><text x="${pl-6}" y="${y+3}" text-anchor="end" font-size="9.5" fill="var(--tx2)">${fmt(mx*i/4)}</text>`; }
+    for(let i=0;i<=4;i++){ const y=T+(H0-pb-T)*(1-i/4); svg += `<line x1="${pl}" x2="${W0}" y1="${y}" y2="${y}" stroke="var(--bd)"/><text x="${pl-6}" y="${y+3}" text-anchor="end" font-size="9.5" fill="var(--tx2)">${fmt(mx*i/4)}</text>`; }
     M.forEach((m,i)=>{ const x=pl+10+i*((W0-pl-10)/M.length); let y=H0-pb;
-      vs.forEach(v=>{ const hgt=Math.max(0,cell[v.id][m])/mx*(H0-pb-10); y-=hgt; svg += `<rect x="${x}" y="${y}" width="${bw}" height="${hgt}" fill="${_csVColor(v.id)}" rx="2"><title>${m} ${_csEsc(v.name)} ${fmt(cell[v.id][m])}</title></rect>`; });
+      vs.forEach(v=>{ const hgt=Math.max(0,cell[v.id][m])/mx*(H0-pb-T); y-=hgt; svg += `<rect x="${x}" y="${y}" width="${bw}" height="${hgt}" fill="${_csVColor(v.id)}" rx="2"><title>${m} ${_csEsc(v.name)} ${fmt(cell[v.id][m])}</title></rect>`; });
       svg += `<text x="${x+bw/2}" y="${y-4}" text-anchor="middle" font-size="10" font-weight="700" fill="var(--tx)">${fmt(tot[i])}</text><text x="${x+bw/2}" y="${H0-8}" text-anchor="middle" font-size="10.5" fill="var(--tx2)">${m.slice(A.per>6?2:5)}${A.per>6?'':'월'}</text>`; });
     chartEl.innerHTML = svg+'</svg>';
     document.getElementById('csAnLegend').innerHTML = vs.map(v=>`<span><i style="background:${_csVColor(v.id)}"></i>${_csEsc(v.name)}</span>`).join('');
@@ -41403,7 +41403,7 @@ function csRenderAnalysis(){
   if(!allv.length){ rEl.innerHTML = '<div class="cs-empty" style="padding:30px 10px;">정산·결제금액이 입력된 주문이 없어 마진율을 계산할 수 없습니다.</div>'; document.getElementById('csAnRateLegend').innerHTML=''; }
   else {
     const lo=Math.floor(Math.min(...allv,0)/5)*5, hi=Math.max(lo+5,Math.ceil(Math.max(...allv)/5)*5);
-    const RW=560,RH=230,rl=40,rb=26, rx=i=>rl+14+i*((RW-rl-24)/Math.max(1,M.length-1)), ry=v=>10+(RH-rb-10)*(1-(v-lo)/(hi-lo));
+    const RW=560,RH=230,rl=40,rb=26, rx=i=>rl+18+i*((RW-rl-60)/Math.max(1,M.length-1)), ry=v=>26+(RH-rb-26)*(1-(v-lo)/(hi-lo));
     let rs = `<svg viewBox="0 0 ${RW} ${RH}" width="100%" style="display:block">`;
     for(let i=0;i<=4;i++){ const v=lo+(hi-lo)*i/4, y=ry(v); rs += `<line x1="${rl}" x2="${RW}" y1="${y}" y2="${y}" stroke="var(--bd)"/><text x="${rl-6}" y="${y+3}" text-anchor="end" font-size="9.5" fill="var(--tx2)">${v.toFixed(0)}%</text>`; }
     M.forEach((m,i)=>{ rs += `<text x="${rx(i)}" y="${RH-8}" text-anchor="middle" font-size="10.5" fill="var(--tx2)">${m.slice(A.per>6?2:5)}${A.per>6?'':'월'}</text>`; });
