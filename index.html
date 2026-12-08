@@ -2345,11 +2345,13 @@ html.mob-native #pc-items-wrap{max-height:none!important;}
 .qt-seal-btn:hover{border-color:var(--blue-600);color:var(--blue-600);}
 .qt-quote-note{padding:7px 10px;border-bottom:2px solid #333;font-weight:600;font-size:12px;}
 .qt-tbl{width:100%;border-collapse:collapse;table-layout:fixed;}
-.qt-tbl th{background:var(--etc-f0f2f5);border:1px solid #bbb;padding:6px 4px;font-size:12px;font-weight:700;}
+.qt-tbl th{background:var(--etc-f0f2f5);border:1px solid #bbb;padding:6px 4px;font-size:12px;font-weight:800;color:#000;}
 .qt-tbl td{border:1px solid #ccc;padding:0;height:30px;overflow:hidden;}
 .qt-tbl td.qt-model{height:auto;min-height:30px;overflow:visible;}
 .qt-tbl td input{width:100%;border:none;outline:none;font:inherit;font-size:13px;font-weight:600;background:transparent;padding:4px 6px;color:#000 !important;-webkit-text-fill-color:#000;opacity:1;box-sizing:border-box;}
-.qt-tbl td.qt-num input{text-align:right;}
+.qt-tbl td.qt-num input{text-align:right;font-weight:800;font-variant-numeric:tabular-nums;}
+.qt-tbl td.qt-model input[data-col="note"]{font-weight:700;}
+.qt-sale-amt{padding:4px 6px;text-align:right;color:#1740b8;font-weight:800;font-variant-numeric:tabular-nums;}
 .qt-tbl td .qt-del{width:100%;border:none;background:transparent;color:#c00;cursor:pointer;font-size:13px;}
 .qt-tbl tr.qt-total td{background:var(--etc-f0f2f5);font-weight:800;font-size:14px;text-align:right;padding:7px 8px;}
 .qt-foot{border-top:2px solid #333;}
@@ -4958,12 +4960,12 @@ html.mob-native .lcr-det-val{font-size:15px;}
         <table class="qt-tbl">
           <thead>
             <tr>
-              <th style="width:10%;">품명</th>
-              <th style="width:37%;">모델명</th>
-              <th style="width:7%;">수량</th>
+              <th style="width:9%;">품명</th>
+              <th style="width:35%;">모델명</th>
+              <th style="width:6%;">수량</th>
               <th style="width:11%;">단가</th>
-              <th style="width:12%;">판매가</th>
-              <th style="width:11%;">비고</th>
+              <th style="width:13%;">판매가</th>
+              <th style="width:22%;">비고</th>
               <th style="width:4%;" class="qt-noprint">×</th>
             </tr>
           </thead>
@@ -4971,7 +4973,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
           <tfoot>
             <tr class="qt-total">
               <td colspan="3" style="text-align:center;">합 계</td>
-              <td colspan="2" id="qt-total" style="color:var(--blue-600);white-space:nowrap;">0원</td>
+              <td colspan="2" id="qt-total" style="color:#1740b8;white-space:nowrap;">0원</td>
               <td colspan="2" style="text-align:center;padding:0;">
                 <select id="qt-vat" class="qt-vat-sel">
                   <option value="포함">부가세 포함</option>
@@ -19406,8 +19408,8 @@ function qtRenderRows(){
       <td class="qt-model"><input data-col="model" value="${(r.model||'').replace(/"/g,'&quot;')}" oninput="qtCellInput(${r.id},'model',this.value)"></td>
       <td class="qt-num"><input inputmode="numeric" value="${r.qty}" oninput="qtCellInput(${r.id},'qty',this.value)"></td>
       <td class="qt-num"><input inputmode="numeric" value="${fmtUnit(r.unit)}" onfocus="this.value=this.value.replace(/,/g,'')" onblur="this.value=this.value?(Number(this.value.replace(/,/g,''))||0).toLocaleString('ko-KR'):this.value" oninput="qtCellInput(${r.id},'unit',this.value.replace(/,/g,''))"></td>
-      <td class="qt-num" style="background:var(--etc-f8fafc);"><div style="padding:4px 6px;text-align:right;color:var(--blue-600);font-weight:600;" id="qt-sale-${r.id}">${fmt(qtRowSale(r))}</div></td>
-      <td><input value="${(r.note||'').replace(/"/g,'&quot;')}" oninput="qtCellInput(${r.id},'note',this.value)"></td>
+      <td class="qt-num" style="background:var(--etc-f8fafc);"><div class="qt-sale-amt" id="qt-sale-${r.id}">${fmt(qtRowSale(r))}</div></td>
+      <td class="qt-model"><input data-col="note" value="${(r.note||'').replace(/"/g,'&quot;')}" oninput="qtCellInput(${r.id},'note',this.value)"></td>
       <td class="qt-noprint" style="text-align:center;"><button class="qt-del" onclick="qtDelRow(${r.id})" title="행 삭제">✕</button></td>
     </tr>`).join('');
   qtUpdateTotals();
@@ -19656,13 +19658,13 @@ async function qtCaptureDoc(doc){
   });
   doc.classList.add('qt-printing');
   try{
-    return await html2canvas(doc,{scale:2,backgroundColor:'#ffffff',useCORS:true,
+    return await html2canvas(doc,{scale:3,backgroundColor:'#ffffff',useCORS:true,
       onclone:(cdoc)=>{
         const cDoc=cdoc.getElementById('qtDoc'); if(!cDoc) return;
         cDoc.querySelectorAll('input, select, textarea').forEach((el,i)=>{
           const f=fields[i]; if(!f||f.hidden) return;
           const justify=f.textAlign==='right'?'flex-end':(f.textAlign==='center'?'center':'flex-start');
-          const isModel=el.getAttribute('data-col')==='model';
+          const isModel=el.getAttribute('data-col')==='model'||el.getAttribute('data-col')==='note';   // 모델명·비고는 길면 줄바꿈(안 잘리게)
           const span=cdoc.createElement('div');
           span.textContent=f.text;
           if(isModel){
@@ -19683,6 +19685,13 @@ async function qtCaptureDoc(doc){
           el.parentNode.replaceChild(span,el);
         });
       }});
+        // 화면용 '×'(삭제) 칸 제거 — 합계행 colspan도 1칸 줄여서 표 오른쪽에 빈 칸이 안 생기게
+        const cTbl=cDoc.querySelector('.qt-tbl');
+        if(cTbl){
+          cTbl.querySelectorAll('.qt-noprint').forEach(n=>n.remove());
+          const totCell=cTbl.querySelector('tr.qt-total td:last-child');
+          if(totCell && totCell.colSpan>1) totCell.colSpan=totCell.colSpan-1;
+        }
   } finally {
     doc.classList.remove('qt-printing');
   }
@@ -19749,7 +19758,7 @@ async function qtDownloadPdf(){
       while(doc.offsetHeight < targetH - 24 && guard < 80){
         const tr=document.createElement('tr');
         tr.className='qt-filler';
-        tr.innerHTML='<td></td><td class="qt-model"></td><td class="qt-num"></td><td class="qt-num"></td><td class="qt-num" style="background:var(--etc-f8fafc);"></td><td></td><td class="qt-noprint"></td>';
+        tr.innerHTML='<td></td><td class="qt-model"></td><td class="qt-num"></td><td class="qt-num"></td><td class="qt-num" style="background:var(--etc-f8fafc);"></td><td class="qt-model"></td><td class="qt-noprint"></td>';
         tbody.appendChild(tr); fillerRows.push(tr);
         guard++;
       }
