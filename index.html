@@ -44204,10 +44204,23 @@ function pbRenderSummary(){
   const by = new Map();
   rows.forEach(r=>{ const k = String(r.staff||'').trim() || '미지정'; const o = by.get(k) || { sum:0, n:0 }; o.sum += Number(r.amount)||0; o.n++; by.set(k,o); });
   const total = rows.reduce((t,r)=>t+(Number(r.amount)||0),0);
+  // 세금계산서·현금영수증 "발행" 건(입금 여부와 무관, 발행된 금액 기준) — 종류별 합계
+  const issued = _pbMonthRows.filter(r=>String(r.date||'').startsWith(ym) && r.amount!=null && (_pbNormInvoice(r.invoice)==='세금계산서' || _pbNormInvoice(r.invoice)==='현금영수증'));
+  const iss = { '세금계산서':{ sum:0, n:0 }, '현금영수증':{ sum:0, n:0 } };
+  issued.forEach(r=>{ const o = iss[_pbNormInvoice(r.invoice)]; o.sum += Number(r.amount)||0; o.n++; });
+  const issTotal = issued.reduce((t,r)=>t+(Number(r.amount)||0),0);
+  const grand = total + issTotal, grandN = rows.length + issued.length;
   const mm = ym ? Number(ym.slice(5,7))+'월' : '';
   box.innerHTML = `<span class="pb-sum-title">💰 ${mm} 계산서 x · 입금완료 합계</span>`
     + (rows.length ? [...by.entries()].sort((a,b)=>b[1].sum-a[1].sum).map(([k,o])=>`<span class="piv-badge piv-st piv-st-${_pivStaffColor(k, _pbAll)}">${_esc(k)} ${_pivNum(o.sum)}원 · ${o.n}건</span>`).join('') : '<span class="piv-hint" style="margin:0;">해당 건이 없습니다.</span>')
-    + `<span class="pb-sum-total">총 합계 ${_pivNum(total)}원 · ${rows.length}건</span>`;
+    + `<span class="pb-sum-total">총 합계 ${_pivNum(total)}원 · ${rows.length}건</span>`
+    + `<span style="flex-basis:100%;height:0;"></span>`
+    + `<span class="pb-sum-title">🧾 ${mm} 세금계산서 · 현금영수증 발행 합계</span>`
+    + Object.keys(iss).map(k=>`<span class="piv-badge ${PB_INVOICE_CLS[k]}">${k} ${_pivNum(iss[k].sum)}원 · ${iss[k].n}건</span>`).join('')
+    + `<span class="pb-sum-total">발행 합계 ${_pivNum(issTotal)}원 · ${issued.length}건</span>`
+    + `<span style="flex-basis:100%;height:0;"></span>`
+    + `<span class="pb-sum-title">📊 ${mm} 전체 총 합계 (계산서 x + 발행건)</span>`
+    + `<span class="pb-sum-total">전체 총 합계 ${_pivNum(grand)}원 · ${grandN}건</span>`;
 }
 function pbRender(){
   const q = (document.getElementById('pbSearch')?.value||'').trim().toLowerCase();
