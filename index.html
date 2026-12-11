@@ -36016,11 +36016,48 @@ async function confirmUpload(){
 // ══════════════════════════════════════════════
 // 데이터 초기화
 // ══════════════════════════════════════════════
-function confirmClearAll(){openModal('clearModal');}
+// ── 위험한 전체 삭제(전체 초기화·이력 전체 삭제) — 마스터 계정만 허용 ──
+// 직원 계정이 시도하면 삭제를 진행하지 않고 거절하며, admin 에게 알림 팝업을 보낸다(기존 시스템 알림 체계 사용).
+// 반환: true = 진행해도 됨(마스터) / false = 거절됨. 거절은 알림 전송 성공 여부와 무관하게 항상 적용된다.
+const _dangerDelNotifyLast={};   // 같은 계정·같은 시도의 알림 중복 방지(60초)
+async function _guardMasterOnlyDelete(actionLabel, detail){
+  const me=window.__CURRENT_USER;
+  if(me && me.role==='master') return true;
+  let notified=false;
+  try{
+    const key=((me&&me.username)||'?')+'|'+actionLabel;
+    const now=Date.now();
+    if(_dangerDelNotifyLast[key] && now-_dangerDelNotifyLast[key]<60000){ notified=true; }
+    else{
+      const masters=await _sysAlertMasters();
+      if(masters.length){
+        const who=me?`${me.name||me.username}(${me.username})`:'알 수 없는 계정';
+        const content=`${who} 계정이 [${actionLabel}]을(를) 시도했지만, 직원 계정은 허용되지 않아 자동으로 거절했습니다.\n\n· 대상: ${detail}\n· 시도 시각: ${new Date().toLocaleString('ko-KR')}\n\n실제로 삭제된 데이터는 없습니다. 의도한 작업인지 해당 직원에게 확인해 주세요.`;
+        await _sysAlertSend(masters.map(m=>({
+          id:'sys'+Date.now()+Math.random().toString(36).slice(2,8),
+          fromUsername:'__system__', fromName:'🚨 보안 알림',
+          toUsername:m.username, toName:m.name||m.username,
+          menu:'hist', dept:'ops', menuLabel:'변동이력',
+          popTitle:'🚨 전체 삭제 시도 차단',
+          content, createdAt:new Date().toISOString(), read:false, resolvedAt:null
+        })));
+        _dangerDelNotifyLast[key]=now; notified=true;
+      }
+    }
+  }catch(e){ console.warn('전체 삭제 시도 알림 전송 실패', e); }
+  alert(`🚫 ${actionLabel}은(는) 관리자(admin) 계정만 할 수 있어 요청이 거절되었습니다.\n삭제된 데이터는 없습니다.\n`+(notified?'관리자에게 알림이 전달되었습니다.':'관리자에게 알림을 보내지 못했습니다. 관리자에게 직접 말씀해 주세요.'));
+  return false;
+}
+async function confirmClearAll(){
+  if(!await _guardMasterOnlyDelete('데이터 전체 초기화','초기화 창 열기 시도')) return;
+  openModal('clearModal');
+}
 async function executeClear(){
   const cp=document.getElementById('clr_prod').checked,cr=document.getElementById('clr_recv').checked;
   const crg=document.getElementById('clr_rg').checked,ch=document.getElementById('clr_hist').checked;
   if(!cp&&!cr&&!crg&&!ch){alert('삭제할 항목을 선택해주세요.');return;}
+  const _targets=[cp&&'재고 상품 전체',cr&&'발주 입고 체크',crg&&'로켓그로스 제품',ch&&'변동이력 전체'].filter(Boolean).join(', ');
+  if(!await _guardMasterOnlyDelete(ch?'변동이력 전체 삭제 포함 데이터 초기화':'데이터 전체 초기화', _targets)){ closeModal('clearModal'); return; }
   if(!confirm('선택한 데이터를 영구 삭제합니다. 계속하시겠습니까?'))return;
   if(cp){await sb.from('products').delete().neq('id',0);_bumpProducts();products=[];salesSel=new Set();renderInv();}
   if(cr){await sb.from('receive_list').delete().neq('id',0);_bumpReceive();receiveList=[];doneList=[];renderRecv();}
