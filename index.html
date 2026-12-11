@@ -41505,7 +41505,23 @@ async function _csRetCommit(mut, opts){
   return true;
 }
 function _csItemKey(it,i){ return it.productId || ('idx'+i); }
-function _csItemUnit(it){ const p=_csProducts.find(x=>x.id===it.productId); return (it.supplyUnit!=null) ? it.supplyUnit : (p ? (p.salePrice||0) : 0); }
+// 반품 상품금액의 단가 = 그 주문에서의 개당 업체 입금 단가.
+//  ① 주문에 저장된 supplyUnit(>0) → ② 제품 세팅의 도매가(>0) → ③ 둘 다 없으면(도매가 미등록 주문) 주문에 입력된 업체 입금 단가(정산금액)를
+//  (택배비 포함 업체는 택배비 제외) 원가 비율로 나눠 개당 금액으로 환산한다. {unit, src:'saved'|'product'|'settle'|'none'}
+function _csRetUnits(o){
+  const its = o.items||[], res = its.map(it=>{ const p=_csProducts.find(x=>x.id===it.productId);
+    if(it.supplyUnit>0) return {unit:it.supplyUnit, src:'saved'};
+    if(p && p.salePrice>0) return {unit:p.salePrice, src:'product'};
+    return {unit:0, src:'none'}; });
+  const known = its.reduce((s,it,i)=>s+res[i].unit*(it.qty||0),0);
+  const base = Math.max(0, (o.settlement||0) - (_csShipIncluded(o.vendorId)?(o.shipping||0):0) - known);
+  const unk = its.map((it,i)=>i).filter(i=>res[i].src==='none' && (its[i].qty||0)>0);
+  if(base>0 && unk.length){
+    const w = unk.map(i=>its[i].vatTotal>0 ? its[i].vatTotal : (its[i].qty||0)), wt = w.reduce((a,b)=>a+b,0);
+    unk.forEach((i,k)=>{ res[i] = {unit:Math.round(base*(w[k]/wt)/its[i].qty), src:'settle'}; });
+  }
+  return res;
+}
 // 이 주문의 해당 품목에 이미 접수된 반품 수량(수정 중인 반품 제외)
 function _csRetDoneQty(orderId, key, exceptId, arr){
   return (arr||_csReturns).filter(r=>r.orderId===orderId && r.id!==exceptId).reduce((s,r)=>s+(r.items||[]).filter(x=>x.key===key).reduce((a,x)=>a+(x.qty||0),0),0);
@@ -41653,9 +41669,10 @@ function csRetOrderChange(keep){
   if(!keep) _csRetQty = {};
   const oid = document.getElementById('csROrder').value, o = _csOrders.find(x=>x.id===oid), box = document.getElementById('csRItems');
   if(!o){ box.innerHTML = `<div style="padding:18px;text-align:center;color:var(--tx2);font-size:12px;">위에서 반품할 주문을 선택하세요.</div>`; csRetRecalc(); return; }
+  const units = _csRetUnits(o);
   box.innerHTML = (o.items||[]).map((it,i)=>{
-    const key=_csItemKey(it,i), done=_csRetDoneQty(o.id,key,_csEditRetId), max=Math.max(0,(it.qty||0)-done), unit=_csItemUnit(it);
-    return `<div class="cs2-rrow"><div><b>${_csEsc(it.productName||'')}</b><small>주문 ${it.qty||0}개${done?` · 이미 반품 접수 ${done}개`:''} · 업체 입금 단가 ${_csWon(unit)}</small></div>
+    const key=_csItemKey(it,i), done=_csRetDoneQty(o.id,key,_csEditRetId), max=Math.max(0,(it.qty||0)-done), uu=units[i], unit=uu.unit;
+    return `<div class="cs2-rrow"><div><b>${_csEsc(it.productName||'')}</b><small>주문 ${it.qty||0}개${done?` · 이미 반품 접수 ${done}개`:''} · 업체 입금 단가 ${unit>0?_csWon(unit):'<span style="color:var(--red-600);">알 수 없음 — 제품 도매가 또는 주문의 입금 단가를 입력하세요</span>'}${uu.src==='settle'?' <span title="제품 도매가가 없어, 이 주문에 입력된 업체 입금 단가를 개당 금액으로 환산했습니다">(주문 입금액 기준)</span>':''}</small></div>
       <input type="number" min="0" max="${max}" ${max?'':'disabled'} placeholder="0" value="${_csRetQty[key]||''}" class="cs-pickrow-qty ${_csRetQty[key]?'cs-has':''}" oninput="csRetSetQty('${_csEsc(key)}',this.value,${max},this)"></div>`;
   }).join('') || `<div style="padding:18px;text-align:center;color:var(--tx2);font-size:12px;">이 주문에는 제품이 없습니다.</div>`;
   csRetRecalc();
@@ -41681,7 +41698,8 @@ function csRetPickReason(k){
 function _csRetCalc(){
   const o = _csOrders.find(x=>x.id===document.getElementById('csROrder').value);
   const items = [];
-  if(o) (o.items||[]).forEach((it,i)=>{ const key=_csItemKey(it,i), q=_csRetQty[key]||0; if(q>0) items.push({ key, productId:it.productId||'', productName:it.productName||'', productCode:it.productCode||'', qty:q, supplyUnit:_csItemUnit(it) }); });
+  const units = o ? _csRetUnits(o) : [];
+  if(o) (o.items||[]).forEach((it,i)=>{ const key=_csItemKey(it,i), q=_csRetQty[key]||0; if(q>0) items.push({ key, productId:it.productId||'', productName:it.productName||'', productCode:it.productCode||'', qty:q, supplyUnit:units[i].unit }); });
   const supply = items.reduce((s,x)=>s+x.qty*x.supplyUnit,0);
   const fee = Math.max(0, Math.round(Number(document.getElementById('csRFee').value)||0));
   return { o, items, supply, fee, refund:Math.max(0,supply-fee) };
@@ -41699,6 +41717,7 @@ async function csConfirmRet(){
   if(!date){ toast('반품 접수일을 선택하세요.'); return; }
   if(!c.o){ toast('반품할 주문을 선택하세요.'); return; }
   if(!c.items.length){ toast('반품 수량을 1개 이상 입력하세요.'); return; }
+  if(c.supply<=0){ toast('반품 상품금액을 알 수 없습니다. 제품 세팅에 도매가를 등록하거나 주문의 업체 입금 단가를 입력한 뒤 다시 접수하세요.'); return; }
   if(c.fee>c.supply){ toast('반품비가 반품 상품금액보다 클 수 없습니다.'); return; }
   const base = { vendorId:c.o.vendorId, orderId:c.o.id, orderDate:c.o.date||'', customer:c.o.customer||'', date, reason:_csRetReason,
     items:c.items, supplyTotal:c.supply, fee:c.fee, refund:c.refund, memo:(document.getElementById('csRMemo').value||'').trim() };
