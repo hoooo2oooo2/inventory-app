@@ -40155,6 +40155,8 @@ function cmbInit(){
   if(!_cmbEditsLoaded){ cmbLoadProductEdits().then(()=>cmbRenderList()); }
   // SS 제품 공급가 = 백데이터 연동 → 백데이터가 아직 안 읽혔으면 읽은 뒤 다시 계산(실패해도 기존 값 유지)
   if(!_bdLoaded){ pcEnsureBackdata().then(()=>{ if(_bdLoaded){ cmbRebuildProducts(); cmbRenderList(); } }).catch(()=>{}); }
+  // 이미 읽힌 상태에서 백데이터 단가가 바뀌었을 수 있으므로(같은 화면에서 수정) 진입할 때마다 다시 계산 — 목록·담은 품목·저장 세트 모두 최신 단가로
+  else if(_cmbEditsLoaded){ cmbRebuildProducts(); }
   cmbRenderList();
   cmbRenderSel();
   if(!_cmbCatsLoaded){ cmbLoadCats(); } else { cmbRenderCatBar(); }
@@ -40278,6 +40280,41 @@ function cmbRebuildProducts(){
     if(ov){ if(ov.arrival!=null) p.arrival=ov.arrival; if(ov.supply!=null) p.supply=ov.supply; }
   });
   cmbApplyBdSupply();
+  cmbRefreshLinkedItems();
+}
+
+// 백데이터 연동(SS) 제품이 이미 담겨 있는 선택 리스트·저장된 세트·빠른 세트 카드의 단가를 "현재 백데이터 단가"로 맞춘다.
+// - 백데이터 단가는 부가세 포함 금액이므로 ×1.1 하지 않는다(과거에 '한국단가'로 담겨 도착가×1.1이던 품목도 공급가 기준으로 바로잡음).
+// - 화면 메모리 값만 갱신하고 DB에는 쓰지 않는다 — 세트를 열어 저장하거나 다른 수정으로 재저장될 때 함께 반영된다.
+// - 연동이 안 된 제품·비정상 단가(0, 1억 이상)는 건드리지 않는다.
+function cmbRefreshLinkedItems(){
+  try{
+    const linked = {};
+    COMBO_PRODUCTS.forEach(p=>{ if(p.bdLinked && Number(p.supply)>0 && Number(p.supply)<1e8) linked[p.code] = p; });
+    if(!Object.keys(linked).length) return;
+    const fix = it => {
+      const p = linked[it.code]; if(!p) return false;
+      const unit = Number(p.supply), qty = Number(it.qty)||0;
+      if(it.basis==='supply' && it.unit===unit && it.amount===unit*qty) return false;
+      it.basis = 'supply'; it.unit = unit; it.amount = unit*qty;
+      return true;
+    };
+    const fixList = list => {
+      let any = false;
+      list.forEach(s=>{
+        let c = false;
+        (s.items||[]).forEach(it=>{ if(fix(it)) c = true; });
+        if(c){ s.total = (s.items||[]).reduce((a,x)=>a+x.amount,0); any = true; }
+      });
+      return any;
+    };
+    let selCh = false;
+    _cmbSel.forEach(it=>{ if(fix(it)) selCh = true; });
+    const setCh = fixList(_cmbSets), kpiCh = fixList(_cmbKpiCards);
+    if(selCh) cmbRenderSel();
+    if(setCh && _cmbSetsLoaded) cmbRenderSaved();
+    if(kpiCh && _cmbKpiCardsLoaded) cmbRenderKpiBar();
+  }catch(e){ console.warn('cmbRefreshLinkedItems 실패', e); }
 }
 
 // ── 백데이터 공급가 연동 (SS 코드 제품 전용) ──
@@ -40728,6 +40765,7 @@ async function cmbLoadSets(){
   const data = await cloudKvLoad('combo_sets');
   _cmbSets = Array.isArray(data) ? data : [];
   _cmbSetsLoaded = true;
+  cmbRefreshLinkedItems();   // 백데이터 연동 제품은 현재 백데이터 단가로 표시(메모리만, DB 쓰기 없음)
   cmbRenderSaved();
 }
 function cmbSetSearchChange(v){ _cmbSetSearch = (v||'').trim(); cmbRenderSaved(); }
@@ -40759,6 +40797,7 @@ async function cmbLoadKpiCards(){
   const data = await cloudKvLoad('combo_kpi_cards');
   _cmbKpiCards = Array.isArray(data) ? data : [];
   _cmbKpiCardsLoaded = true;
+  cmbRefreshLinkedItems();   // 백데이터 연동 제품은 현재 백데이터 단가로 표시(메모리만, DB 쓰기 없음)
 }
 async function cmbSaveKpiCards(){ await cloudKvSave('combo_kpi_cards', _cmbKpiCards); }
 async function cmbLoadKpiGroups(){
