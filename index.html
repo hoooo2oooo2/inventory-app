@@ -4610,7 +4610,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
 
     <!-- 수량 & 판매가 -->
     <div class="card" style="padding:13px;margin-bottom:9px;">
-      <div class="pc-ct" style="font-size:12px;font-weight:600;color:var(--tx);margin-bottom:9px;">💰 수량 &amp; 판매가</div>
+      <div class="pc-ct" style="font-size:12px;font-weight:600;color:var(--tx);margin-bottom:9px;display:flex;align-items:center;justify-content:space-between;gap:8px;"><span>💰 수량 &amp; 판매가</span><span id="pc-box-info" style="font-size:11px;font-weight:600;color:var(--tx2);"></span></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
         <div>
           <div class="pc-lbl">수량</div>
@@ -19054,6 +19054,42 @@ function pcSelectBd(code,name,price){
   document.getElementById('pc-dd').style.display='none';
   _pcRawPrice=price;
   pcApplySur();
+  pcShowBoxInfo();
+}
+
+// 선택한 제품의 박스당 수량 표시 (읽기 전용 — 재고관리 products.boxQty 우선, 없으면 조합계산기 제품표의 박스당수량)
+//  코드가 일치하는 항목만 사용하고 별칭코드(백데이터 병합 코드)도 함께 본다. 못 찾으면 '정보 없음'으로만 표시(추측 금지).
+function pcFindBoxQty(code){
+  const c=String(code||'').trim().toLowerCase();
+  if(!c) return null;
+  const keys=new Set([c]);
+  const bd=(typeof _bdData!=='undefined'&&Array.isArray(_bdData))?_bdData.find(r=>String(r.code||'').trim().toLowerCase()===c):null;
+  if(bd&&Array.isArray(bd.aliasCodes)) bd.aliasCodes.forEach(a=>{ const k=String(a||'').trim().toLowerCase(); if(k) keys.add(k); });
+  const hit=(list,codeOf,qtyOf)=>{
+    if(!Array.isArray(list)) return null;
+    for(const k of keys){
+      const r=list.find(x=>String(codeOf(x)||'').trim().toLowerCase()===k);
+      const q=r?Number(qtyOf(r)):0;
+      if(q>0) return q;
+    }
+    return null;
+  };
+  const q1=hit(typeof products!=='undefined'?products:null, p=>p.code, p=>p.boxQty);
+  if(q1) return q1;
+  return hit(typeof COMBO_PRODUCTS!=='undefined'?COMBO_PRODUCTS:null, p=>p.code, p=>p.box);
+}
+function pcShowBoxInfo(){
+  const el=document.getElementById('pc-box-info'); if(!el) return;
+  const code=document.getElementById('pc-code').value.trim();
+  if(!code){ el.textContent=''; return; }
+  const q=pcFindBoxQty(code);
+  if(q){
+    el.innerHTML='📦 박스당 <span style="color:var(--brand);font-size:13px;font-weight:700;">'+q.toLocaleString('ko-KR')+'개</span>';
+    el.title='재고관리/조합계산기에 등록된 박스당 수량';
+  } else {
+    el.textContent='📦 박스당 수량 정보 없음';
+    el.title='재고관리·조합계산기에서 같은 코드를 찾지 못했습니다';
+  }
 }
 
 // ── 상품 검색 팝업 — 단가계산기 상품코드 입력창 / 모바일 당근 제품명 공용 ──
@@ -19117,6 +19153,7 @@ function pcOpenPicker(){
       document.getElementById('pc-code').value=r.code;
       _pcRawPrice=null;
       pcApplySur();
+      pcShowBoxInfo();
     } else {
       pcSelectBd(r.code||'', r.name||'', r.price!=null?r.price:null);
     }
@@ -19231,6 +19268,7 @@ function pcEditItem(id){
   document.getElementById('pc-unit-note').textContent='';
   document.getElementById('pc-add-btn').innerHTML='✏️ 수정하기';
   pcCalc();
+  pcShowBoxInfo();
   pcRenderList();
   document.getElementById('pc-left-panel')?.scrollTo({top:0,behavior:'smooth'});
 }
@@ -19294,6 +19332,7 @@ function pcReset(){
   _pcRawPrice=null; _pcEditId=null;
   document.getElementById('pc-add-btn').innerHTML='➕ 추가하기';
   pcCalc();
+  pcShowBoxInfo();
 }
 
 // ── 견적 저장/조회 ──
