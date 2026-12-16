@@ -3475,6 +3475,12 @@ html.mob-native .lcr-det-val{font-size:15px;}
 #rtEntry td.rt-w-m .rt-in,#cpEntry td.rt-w-m .rt-in{min-width:74px;}
 #rtEntry td.rt-w-l .rt-in,#cpEntry td.rt-w-l .rt-in{min-width:100px;}
 #rtEntry td.rt-w-xl .rt-in,#cpEntry td.rt-w-xl .rt-in{min-width:120px;}
+/* 긴 글 칸(주소·증상·처리내용·비고)은 남는 폭만큼만 늘고 줄어드는 칸으로 — 화면 폭·글꼴이 달라도 가로 스크롤이 생기지 않음. 여러 상품 줄은 잘리지 않고 줄바꿈 */
+.rt-table td.rt-ellc{max-width:0;min-width:70px;overflow:hidden;}
+.rt-table td.rt-ellc .rt-ell,.rt-table td.rt-ellc .rt-ell.rt-ell-s{max-width:none;width:100%;}
+.rt-table th.rt-w-l{min-width:80px;}
+#rtEntry td.rt-w-l .rt-in,#cpEntry td.rt-w-l .rt-in{min-width:76px;}
+.rt-it{white-space:normal;max-width:none;overflow-wrap:anywhere;}
 .rt-print-btn{font-weight:700;}
 .rt-print-btn.on{background:var(--brand);color:#fff;border-color:var(--brand);}
 #rtPrintModal>.modal{max-width:1120px;padding:18px 22px;}
@@ -45212,7 +45218,7 @@ function _rtQtyCell(r){
 }
 function _rtRowHtml(r, canEdit){
   const wr = (v,cls)=>`<td class="rt-l rt-wrapc ${cls}">${_esc(v||'')}</td>`;
-  const ell = (v,small)=>`<td class="rt-l"><div class="rt-ell${small?' rt-ell-s':''}">${_esc(v||'')}</div></td>`;   // 길면 … 으로 줄임(전체는 행을 눌러 팝업에서)
+  const ell = (v,small)=>`<td class="rt-l rt-ellc"><div class="rt-ell${small?' rt-ell-s':''}">${_esc(v||'')}</div></td>`;   // 길면 … 으로 줄임(전체는 행을 눌러 팝업에서)
   const cat = canEdit ? _rtCatSelectHtml(r, false)
     : (r.cat ? `<span class="rt-pill" style="${RT_CAT_STYLE[r.cat]||'background:var(--slate-200);color:var(--slate-700);'}">${_esc(r.cat)}</span>` : '');
   const stg = _rtStage(r), stgStyle = _rtStageStyle(stg);
@@ -45988,7 +45994,7 @@ function cpRender(){
   rtpSync();
 }
 function _cpRowHtml(r, canEdit){
-  const ell = (v,small,extra)=>`<td class="rt-l"><div class="rt-ell${small?' rt-ell-s':''}" ${extra||''}>${_esc(v||'')}</div></td>`;
+  const ell = (v,small,extra)=>`<td class="rt-l rt-ellc"><div class="rt-ell${small?' rt-ell-s':''}" ${extra||''}>${_esc(v||'')}</div></td>`;
   const type = r.type ? `<span class="rt-pill" style="${RT_CAT_STYLE[r.type]||'background:#E2E8F0;color:#334155;'}">${_esc(r.type)}</span>` : '';
   const st = canEdit
     ? `<select class="cp-stsel" style="${CP_ST_STYLE[r.status]||''}" onclick="event.stopPropagation()" onchange="cpStatusAsk('${r.id}',this)">${_cpOpts(r.type).map(s=>`<option value="${s}" ${s===r.status?'selected':''}>${s}</option>`).join('')}</select>`
