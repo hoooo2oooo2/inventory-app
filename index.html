@@ -3464,6 +3464,39 @@ html.mob-native .lcr-det-val{font-size:15px;}
 /* 반품관리: 열 최소 폭·여백을 줄여 한 화면에 */
 .rt-table thead th,.rt-table tbody td{padding-left:6px;padding-right:6px;}
 .rt-table .rt-w-m{min-width:84px;}.rt-table .rt-w-l{min-width:104px;}.rt-table .rt-w-xl{min-width:120px;}.rt-table .rt-w-trk{min-width:150px;}
+/* 🖨 반품건 출력: 맨 앞 체크박스 칸(폭 고정, 가로 스크롤이 생기지 않게 좁게) + 출력 팝업 */
+.rt-table thead th.rt-ck,.rt-table tbody td.rt-ck{width:30px;min-width:30px;max-width:30px;padding-left:0;padding-right:0;text-align:center;}
+.rt-table .rt-ck input{width:17px;height:17px;margin:0;cursor:pointer;accent-color:var(--brand);vertical-align:middle;}
+.rt-table tbody tr.rt-picked td{box-shadow:inset 0 0 0 9999px rgba(37,99,235,.12);}
+/* 체크박스 칸(30px)이 늘어난 만큼 다른 칸 폭을 조금씩 줄여 가로 스크롤이 생기지 않게 (긴 글은 …로 줄고, 행을 누르면 전체 내용) */
+.rt-ell{max-width:150px;}.rt-ell.rt-ell-s{max-width:112px;}
+.rt-trk .rt-car{width:58px;}.rt-trk .rt-trk-in{width:108px;}
+#rtEntry .rt-in,#cpEntry .rt-in{min-width:56px;}
+#rtEntry td.rt-w-m .rt-in,#cpEntry td.rt-w-m .rt-in{min-width:74px;}
+#rtEntry td.rt-w-l .rt-in,#cpEntry td.rt-w-l .rt-in{min-width:100px;}
+#rtEntry td.rt-w-xl .rt-in,#cpEntry td.rt-w-xl .rt-in{min-width:120px;}
+.rt-print-btn{font-weight:700;}
+.rt-print-btn.on{background:var(--brand);color:#fff;border-color:var(--brand);}
+#rtPrintModal>.modal{max-width:1120px;padding:18px 22px;}
+#rtPrintModal h3{font-size:17px;margin:0 0 4px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+#rtPrintModal .rtp-sub{font-size:12.5px;color:var(--tx2);margin-bottom:10px;}
+.rtp-wrap{display:flex;gap:16px;align-items:stretch;}
+.rtp-left{flex:0 0 340px;min-width:0;display:flex;flex-direction:column;}
+.rtp-list{overflow-y:auto;max-height:62vh;border:1px solid var(--bd);border-radius:10px;background:var(--bg);}
+.rtp-li{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-bottom:1px solid var(--bd);color:var(--tx);}
+.rtp-li:last-child{border-bottom:none;}
+.rtp-n{flex:0 0 22px;font-size:12px;font-weight:800;color:var(--tx2);padding-top:2px;text-align:right;}
+.rtp-lb{flex:1;min-width:0;font-size:13px;line-height:1.45;}
+.rtp-l1{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.rtp-tag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11.5px;font-weight:700;background:var(--slate-200);color:var(--slate-700);}
+.rtp-l2{color:var(--tx);overflow-wrap:anywhere;}
+.rtp-l3{color:var(--tx2);font-size:12px;overflow-wrap:anywhere;}
+.rtp-x{flex:0 0 auto;border:none;background:none;color:var(--tx2);cursor:pointer;font-size:14px;padding:2px 6px;border-radius:6px;}
+.rtp-x:hover{color:var(--red-500);background:var(--bg2);}
+.rtp-prev{flex:1;min-width:0;background:#E5E7EB;border-radius:10px;overflow:auto;max-height:68vh;padding:10px;display:flex;justify-content:center;align-items:flex-start;}
+.rtp-prev iframe{border:0;display:block;transform-origin:0 0;background:#E5E7EB;}
+.rtp-warn{margin-top:8px;font-size:12.5px;color:var(--red-700);background:var(--red-100);border-radius:8px;padding:7px 10px;display:none;}
+@media (max-width:900px){.rtp-wrap{flex-direction:column;}.rtp-left{flex:none;}}
 /* 백데이터: 왼쪽 표 칸은 줄바꿈 허용, 오른쪽 배송 표는 칸 여백을 줄여 가로 스크롤 없이 */
 #rpage-backdata #bdTable td,#rpage-backdata #bdTable th{white-space:normal;overflow-wrap:anywhere;word-break:keep-all;}
 #rpage-backdata #bdTable td:last-child .btn{margin:1px 0;}
@@ -5531,6 +5564,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
         </div>
         <input class="cs-search" id="rtSearch" placeholder="수취인·연락처·주소·상품명·증상 검색" autocomplete="off" oninput="rtSearchChanged()"/>
         <button class="cs-mini-btn" onclick="rtReload()">🔄 새로고침</button>
+        <button class="cs-mini-btn rt-print-btn" onclick="rtPrintOpen()" title="체크한 건(수거접수 + 쿠팡 반품·교환)을 A4 한 장에 6건씩 인쇄">🖨 출력하기 <span class="rt-print-n">0</span></button>
         <button class="cs-add-btn" id="rtAddBtn" style="background:var(--emerald-600);" onclick="rtEntryFocus()" title="표 맨 위 입력 줄로 이동">＋ 접수 입력</button>
       </div>
     </div>
@@ -5558,6 +5592,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
         </div>
         <input class="cs-search" id="cpSearch" placeholder="고객명·연락처·주소·상품명 검색" autocomplete="off" oninput="cpSearchChanged()"/>
         <button class="cs-mini-btn" onclick="cpReload()">🔄 새로고침</button>
+        <button class="cs-mini-btn rt-print-btn" onclick="rtPrintOpen()" title="체크한 건(수거접수 + 쿠팡 반품·교환)을 A4 한 장에 6건씩 인쇄">🖨 출력하기 <span class="rt-print-n">0</span></button>
         <button class="cs-add-btn" id="cpUploadBtn" onclick="cpOpenUpload()">📤 엑셀 업로드</button>
       </div>
     </div>
@@ -5628,6 +5663,21 @@ html.mob-native .lcr-det-val{font-size:15px;}
     <div id="cpPickBody"></div>
     <div class="ma"><button class="btn" onclick="cpPickCancel()">취소</button>
       <button class="btn btn-pr" id="cpPickOk" onclick="cpPickOk()" disabled>제품을 모두 선택하세요</button></div>
+  </div>
+</div>
+
+<!-- 반품관리 > 출력하기: 체크한 건(수거접수 + 쿠팡 반품·교환) 목록 + A4 미리보기 → 인쇄 -->
+<div class="modal-overlay" id="rtPrintModal">
+  <div class="modal">
+    <h3>🖨 반품건 출력 <span class="rt-pill rt-pill-n" id="rtpCount"></span></h3>
+    <div class="rtp-sub">수거접수·쿠팡 반품·교환에서 체크한 건입니다. A4 한 장에 6건(2열×3행)씩 인쇄되며, 내용이 길면 글씨가 자동으로 줄어 잘리지 않습니다. 빼려면 ✕를 누르세요.</div>
+    <div class="rtp-wrap">
+      <div class="rtp-left"><div class="rtp-list" id="rtpList"></div><div class="rtp-warn" id="rtpWarn"></div></div>
+      <div class="rtp-prev" id="rtpPrev"></div>
+    </div>
+    <div class="ma"><button class="btn" onclick="rtPrintClearAll()" title="체크한 건을 모두 해제하고 닫기">선택 모두 해제</button>
+      <button class="btn" onclick="closeModal('rtPrintModal')">닫기</button>
+      <button class="btn btn-pr" id="rtpGoBtn" onclick="rtPrintGo()">🖨 인쇄</button></div>
   </div>
 </div>
 
@@ -44905,7 +44955,7 @@ function rtInit(){
   if(!_rtInited){
     _rtInited = true;
     rtBuildEntry();
-    document.getElementById('rtHead').innerHTML = '<tr>'+RT_COLS.map(c=>c.k==='cat'
+    document.getElementById('rtHead').innerHTML = '<tr><th class="rt-ck"><input type="checkbox" id="rtCkAll" title="이 화면의 건 전체 선택/해제" onchange="rtpToggleAll(\'rt\',this.checked)"></th>'+RT_COLS.map(c=>c.k==='cat'
       ? `<th class="${c.cls}">${c.h}<select class="rt-hfilter" id="rtCatFilter" onchange="rtCatFilterChanged()" title="원하는 구분만 보기"></select></th>`
       : `<th class="${c.cls}">${c.h}</th>`).join('')+'<th style="width:70px;">관리</th></tr>';
     document.getElementById('rtMonth').value = _pivToday().slice(0,7);
@@ -45125,9 +45175,10 @@ function rtRender(){
   const maxP = Math.max(1, Math.ceil(list.length/RT_PAGE_SIZE));
   if(_rtPage > maxP-1) _rtPage = maxP-1;
   const body = document.getElementById('rtBody');
-  if(!_rtLoaded) body.innerHTML = `<tr><td colspan="${RT_COLS.length+1}" class="cs-empty">불러오는 중…</td></tr>`;
-  else if(!list.length) body.innerHTML = `<tr><td colspan="${RT_COLS.length+1}" class="cs-empty">${q||_rtFilter!=='all'?'조건에 맞는 접수 건이 없습니다.':'이 달에 접수된 건이 없습니다. “＋ 수거접수 등록”으로 추가하세요.'}</td></tr>`;
+  if(!_rtLoaded) body.innerHTML = `<tr><td colspan="${RT_COLS.length+2}" class="cs-empty">불러오는 중…</td></tr>`;
+  else if(!list.length) body.innerHTML = `<tr><td colspan="${RT_COLS.length+2}" class="cs-empty">${q||_rtFilter!=='all'?'조건에 맞는 접수 건이 없습니다.':'이 달에 접수된 건이 없습니다. “＋ 수거접수 등록”으로 추가하세요.'}</td></tr>`;
   else body.innerHTML = list.slice(_rtPage*RT_PAGE_SIZE,(_rtPage+1)*RT_PAGE_SIZE).map(r=>_rtRowHtml(r,canEdit)).join('');
+  rtpSync();
   document.getElementById('rtPager').innerHTML = _rgmPagerHtml(_rtPage, RT_PAGE_SIZE, list.length, 'rtGoto');
 }
 
@@ -45172,6 +45223,7 @@ function _rtRowHtml(r, canEdit){
     ? `<div class="rt-trk" data-no="${_esc(r.trackNo||'')}" data-car="${_esc(r.carrier||RT_DEF_CAR)}"><select class="rt-car" onchange="rtTrkDirty(this)">${RT_CARRIERS.map(c=>`<option value="${c[0]}" ${c[0]===(r.carrier||RT_DEF_CAR)?'selected':''}>${c[2]}</option>`).join('')}</select><input class="rt-trk-in" inputmode="numeric" placeholder="반송장번호" value="${_esc(r.trackNo||'')}" oninput="rtTrkDirty(this)" onkeydown="if(event.key==='Enter')rtTrkSave('${r.id}',this)"><button class="rt-trk-save" onclick="rtTrkSave('${r.id}',this)">저장</button></div>`
     : (r.trackNo ? `${_esc(_rtCarName(r.carrier,true))} ${_esc(r.trackNo)}` : '');
   const flash = (r.id===_rtFlashId) ? ' rt-flash' : '';
+    ${_rtpCkCell('rt', r.id)}
   return `<tr class="rt-click${r.done?' rt-done':''}${stg==='입고'?' rt-recv':''}${flash}" onclick="rtOpenView('${r.id}')">
     <td class="rt-nw">${cat}</td>
     <td class="rt-nw">${_esc(r.staff||'')}</td>
@@ -45268,6 +45320,7 @@ function rtBuildEntry(){
   const tb = document.getElementById('rtEntry'); if(!tb) return;
   const kd = ` onkeydown="rtEntryKey(event,this)"`;
   const inp = (k, ph, extra)=>`<input class="rt-in" id="rtE_${k}" data-k="${k}" type="text" autocomplete="off" placeholder="${ph||''}"${kd}${extra||''}>`;
+    <td class="rt-ck"></td>
   tb.innerHTML = `<tr>
     <td class="rt-w-s"><select class="rt-in" id="rtE_cat" data-k="cat"${kd}><option value="">구분</option>${RT_CATS.map(c=>`<option value="${c}">${c}</option>`).join('')}</select></td>
     <td class="rt-es" title="입력하는 사람이 자동으로 접수자가 됩니다"><b id="rtE_staff"></b></td>
@@ -45281,7 +45334,7 @@ function rtBuildEntry(){
     <td class="rt-w-s rt-es" id="rtE_qtyTot" title="제품별 수량은 상품 칸에서 제품마다 입력합니다">—</td>
     <td class="rt-w-l">${inp('symptom','증상')}</td>
     <td class="rt-w-l">${inp('memo','처리내용')}</td>
-    <td class="rt-w-trk"><div class="rt-trk"><select class="rt-car" id="rtE_carrier" data-k="carrier"${kd}>${RT_CARRIERS.map(c=>`<option value="${c[0]}" ${c[0]===RT_DEF_CAR?'selected':''}>${c[2]}</option>`).join('')}</select>${inp('trackNo','반송장번호',' inputmode="numeric" style="width:122px;min-width:0;"')}</div></td>
+    <td class="rt-w-trk"><div class="rt-trk"><select class="rt-car" id="rtE_carrier" data-k="carrier"${kd}>${RT_CARRIERS.map(c=>`<option value="${c[0]}" ${c[0]===RT_DEF_CAR?'selected':''}>${c[2]}</option>`).join('')}</select>${inp('trackNo','반송장번호',' inputmode="numeric" style="width:108px;min-width:0;"')}</div></td>
     <td class="rt-es">—</td><td class="rt-es">—</td>
     <td><button class="rt-entry-save" id="rtE_save" onclick="rtEntrySave()" title="Enter">↵ 저장</button></td>
   </tr>`;
@@ -45600,6 +45653,191 @@ let _cpFlashId = null, _cpEntryBusy = false;
 let _cpLastFiles = [];
 let _cpPending = null;      // 업로드 대기 {recs, files}
 let _cpStAsk = null;        // 처리여부 변경 확인 대기 {id, to}
+// ══════════════════════════════════════════════
+// 🖨 반품건 출력 — 수거접수·쿠팡 반품·교환에서 체크한 건을 한데 모아 A4 한 장에 6건(2열×3행)씩 인쇄
+//  읽기 전용: 화면에 있는 건을 인쇄용 HTML 로 바꿀 뿐 DB 에 아무것도 쓰지 않는다(저장·수정·삭제 없음).
+//  인쇄 문서는 팝업 안 iframe(srcdoc) — 미리보기와 인쇄가 같은 문서. 카드 크기를 mm 로 고정해 6건이 항상 한 장에 들어가고,
+//  칸마다 내용이 넘치면 글씨를 단계적으로 줄여(최소 6pt) 잘리지 않게 맞춘다. 인쇄 직전(beforeprint)에도 다시 맞춘다.
+//  양식 출처: 반품건 정리시트_.xlsx — 고객명 / 연락처 가운데 번호 · 구매일자 · 주소 · 제품명(수량) · 수리내용
+//  증상 칸: 수거접수=증상(symptom), 쿠팡 반품·교환=비고란(note).  선택 건은 선택 당시 사본을 들고 있어 월·필터를 바꿔도 유지된다.
+// ══════════════════════════════════════════════
+const RT_PRINT_PER_PAGE = 6;
+const _rtPrintSel = new Map();   // 'rt:<id>' | 'cp:<id>' → 레코드 사본 (체크한 순서대로 출력)
+function _rtpCkCell(src, id){
+  return `<td class="rt-ck" onclick="event.stopPropagation()"><input type="checkbox" class="rt-ck-in" data-id="${_esc(id)}" ${_rtPrintSel.has(src+':'+id)?'checked':''} onchange="rtpToggle('${src}',this.dataset.id,this.checked)"></td>`;
+}
+function _rtpFind(src, id){ return src==='rt' ? _rtFind(id) : _cpFind(id); }
+function rtpToggle(src, id, on){
+  const k = src+':'+id;
+  if(on){ const r = _rtpFind(src,id); if(r) _rtPrintSel.set(k, {...r}); }
+  else _rtPrintSel.delete(k);
+  rtpSync();
+}
+// 헤더 체크박스: 지금 화면(현재 쪽)에 보이는 건 전체 선택/해제
+function rtpToggleAll(src, on){
+  document.querySelectorAll('#'+src+'Body input.rt-ck-in').forEach(b=>{
+    const k = src+':'+b.dataset.id;
+    if(on){ const r = _rtpFind(src,b.dataset.id); if(r) _rtPrintSel.set(k, {...r}); }
+    else _rtPrintSel.delete(k);
+  });
+  rtpSync();
+}
+function rtpSync(){
+  ['rt','cp'].forEach(src=>{
+    const boxes = [...document.querySelectorAll('#'+src+'Body input.rt-ck-in')];
+    let n = 0;
+    boxes.forEach(b=>{
+      const on = _rtPrintSel.has(src+':'+b.dataset.id);
+      b.checked = on; if(on) n++;
+      b.closest('tr')?.classList.toggle('rt-picked', on);
+    });
+    const all = document.getElementById(src+'CkAll');
+    if(all){ all.checked = boxes.length>0 && n===boxes.length; all.indeterminate = n>0 && n<boxes.length; }
+  });
+  document.querySelectorAll('.rt-print-n').forEach(e=>{ e.textContent = _rtPrintSel.size; });
+  document.querySelectorAll('.rt-print-btn').forEach(b=>b.classList.toggle('on', _rtPrintSel.size>0));
+}
+// 연락처 가운데 번호: 010-3948-3484 → 3948 (02-123-4567 → 123). 모양이 다르면 원문 그대로(내용이 빠지지 않게)
+function _rtpMid(p){
+  const s = String(p==null?'':p).trim(); if(!s) return '';
+  const parts = s.split(/\s*-\s*/);
+  if(parts.length===3 && parts.every(x=>/^\d+$/.test(x))) return parts[1];
+  if(/[^\d\-\s]/.test(s)) return s;
+  const d = s.replace(/\D/g,'');
+  if(d.length===11) return d.slice(3,7);
+  if(d.length===10) return d.startsWith('02') ? d.slice(2,6) : d.slice(3,6);
+  if(d.length===9 && d.startsWith('02')) return d.slice(2,5);
+  return s;
+}
+function _rtpYmd(v){   // 2026-12-12 → 26-12-12
+  const m = String(v==null?'':v).trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  return m ? m[1].slice(2)+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0') : String(v==null?'':v).trim();
+}
+// 두 화면의 건을 인쇄 카드 한 가지 모양으로
+function _rtpCard(src, r){
+  if(src==='rt'){
+    const items = (_rtMulti(r) ? r.items.map(it=>({name:it.name, qty:it.qty})) : (r.product ? [{name:r.product, qty:r.qty}] : []))
+      .map(it=>({ name:String(it.name==null?'':it.name), qty:it.qty==null?'':String(it.qty) }));
+    return { tag:r.cat||'수거접수', name:r.recipient||'', phone:r.phone||'', buy:_rtpYmd(r.buyDate), addr:r.addr||'', items, symptom:r.symptom||'' };
+  }
+  return { tag:'쿠팡 '+(r.type||''), name:r.name||'', phone:r.phone||'', buy:'', addr:r.addr||'',   // 쿠팡 건엔 구매일이 없어 손으로 적도록 빈칸
+    items: r.product ? [{ name:String(r.product), qty:r.qty==null?'':String(r.qty) }] : [], symptom:r.note||'' };
+}
+function _rtpDoc(cards){
+  const PER = RT_PRINT_PER_PAGE, pages = [];
+  for(let i=0;i<cards.length;i+=PER) pages.push(cards.slice(i,i+PER));
+  const one = c=>{
+    const mid = _rtpMid(c.phone);
+    const head = [c.name, mid].filter(Boolean).map(_esc).join(' / ');
+    const multi = c.items.length>1;
+    const prod = c.items.map(it=>`<div class="pl"><span class="pn">${multi?'• ':''}${_esc(it.name)}</span>${it.qty!==''?`<span class="pq">수량 ${_esc(it.qty)}</span>`:''}</div>`).join('');
+    return `<div class="card">
+      <div class="row h"><div class="fit nm" data-max="14" data-min="8" data-nowrap="1"><div class="fi">${head}</div></div><span class="tag">${_esc(c.tag)}</span></div>
+      <div class="row b"><span class="k">구매일자 :</span><span class="bv">${_esc(c.buy)}</span></div>
+      <div class="row a"><div class="fit" data-max="11" data-min="6"><div class="fi">${_esc(c.addr)}</div></div></div>
+      <div class="row p"><div class="fit" data-max="12" data-min="6" data-auto="1"><div class="fi">${prod}</div></div></div>
+      <div class="row s"><span class="k">수리내용 :</span><div class="fit" data-max="12" data-min="6"><div class="fi sym">${_esc(c.symptom)}</div></div></div>
+    </div>`;
+  };
+  const css = `
+@page{size:A4 portrait;margin:0}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:'Malgun Gothic','맑은 고딕','Noto Sans KR','Apple SD Gothic Neo',sans-serif;color:#000;background:#E5E7EB;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:210mm;height:296mm;margin:0 auto 10px;padding:9mm 8mm;background:#fff;overflow:hidden;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr);gap:5mm;box-shadow:0 1px 6px rgba(0,0,0,.25)}
+.card{border:.6mm solid #000;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:#fff}
+.row{border-bottom:.25mm solid #000;padding:1.2mm 2.4mm;min-height:0;min-width:0;overflow:hidden;display:flex}
+.row:last-child{border-bottom:0}
+.fit{flex:1;min-width:0;min-height:0;overflow:hidden;line-height:1.3}
+.fi{display:block;overflow-wrap:anywhere;word-break:keep-all}
+.h{flex:0 0 10.5mm;align-items:center;gap:2mm;font-weight:700}
+.h .nm .fi{display:inline-block;white-space:nowrap;overflow-wrap:normal}
+.tag{flex:0 0 auto;font-size:8pt;font-weight:700;border:.25mm solid #000;border-radius:2mm;padding:.2mm 1.6mm;white-space:nowrap}
+.b{flex:0 0 8mm;align-items:center;gap:2mm;font-size:11pt}
+.k{flex:0 0 auto;font-weight:700;font-size:10pt}
+.bv{font-size:11pt}
+.a{flex:0 0 14.5mm}
+.p{flex:0 1 auto;min-height:10mm;max-height:34mm}
+.p .fi{font-weight:700}
+.pl{display:flex;justify-content:space-between;align-items:baseline;gap:2mm}
+.pn{flex:1;min-width:0;overflow-wrap:anywhere;word-break:keep-all}
+.pq{flex:0 0 auto;font-weight:700;white-space:nowrap}
+.s{flex:1 1 0;min-height:18mm;flex-direction:column;gap:.8mm}
+.s .fit{flex:1}
+.sym{white-space:pre-wrap}
+.over{outline:.4mm solid #E11D48}
+@media print{body{background:#fff}.page{margin:0;box-shadow:none;break-after:page;page-break-after:always}.page:last-child{break-after:auto;page-break-after:auto}.over{outline:0}}`;
+  const js = `(function(){
+function bad(el){var fi=el.firstElementChild; if(!fi) return false;
+ if(el.getAttribute('data-nowrap')) return fi.offsetWidth>el.clientWidth*0.98;
+ if(el.getAttribute('data-auto')) return fi.offsetHeight>el.clientHeight+1;
+ return fi.offsetHeight>el.clientHeight*0.97;}
+function fitAll(){var n=0;var els=document.querySelectorAll('.fit');
+ for(var i=0;i<els.length;i++){var el=els[i],mx=parseFloat(el.getAttribute('data-max')),mn=parseFloat(el.getAttribute('data-min')),s=mx;
+  el.style.fontSize=s+'pt';
+  while(bad(el)&&s>mn){s-=0.25;el.style.fontSize=s+'pt';}
+  var b=bad(el); if(b){el.classList.add('over');n++;}else{el.classList.remove('over');}}
+ window.__rtpOver=n; return n;}
+window.__rtpFit=fitAll;
+window.addEventListener('beforeprint',fitAll);
+if(document.fonts&&document.fonts.ready){document.fonts.ready.then(fitAll);}
+fitAll();
+})();`;
+  return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>반품건 출력</title><style>${css}</style></head><body>`
+    + pages.map(pg=>`<div class="page">${pg.map(one).join('')}</div>`).join('')
+    + `<script>${js}<\/script></body></html>`;
+}
+
+function rtPrintOpen(){
+  if(!_rtPrintSel.size){ toast('출력할 건을 먼저 체크해주세요. (표 맨 앞 체크박스)'); return; }
+  _rtPrintSel.forEach((snap,k)=>{   // 최신 내용으로 갱신(화면에 있는 건만 — 없으면 선택 당시 사본 그대로)
+    const i = k.indexOf(':'), cur = _rtpFind(k.slice(0,i), k.slice(i+1));
+    if(cur) _rtPrintSel.set(k, {...cur});
+  });
+  openModal('rtPrintModal');
+  rtPrintRender();
+}
+function rtPrintRender(){
+  const keys = [..._rtPrintSel.keys()];
+  const cards = keys.map(k=>{ const i = k.indexOf(':'); return _rtpCard(k.slice(0,i), _rtPrintSel.get(k)); });
+  const pages = Math.ceil(cards.length/RT_PRINT_PER_PAGE);
+  document.getElementById('rtpCount').textContent = `${cards.length}건 · A4 ${pages}장`;
+  document.getElementById('rtpList').innerHTML = cards.map((c,i)=>`<div class="rtp-li"><span class="rtp-n">${i+1}</span><div class="rtp-lb">
+      <div class="rtp-l1"><span class="rtp-tag">${_esc(c.tag)}</span><b>${_esc(c.name)}</b><span>${_esc(_rtpMid(c.phone))}</span></div>
+      <div class="rtp-l2">${_esc(c.items.map(x=>x.name+(x.qty!==''?' ×'+x.qty:'')).join(' / '))}</div>
+      <div class="rtp-l3">${_esc(c.symptom)}</div></div>
+      <button class="rtp-x" title="이 건 빼기" onclick="rtPrintRemoveAt(${i})">✕</button></div>`).join('');
+  const prev = document.getElementById('rtpPrev');
+  prev.innerHTML = '<iframe id="rtpFrame" title="인쇄 미리보기" scrolling="no"></iframe>';
+  const f = document.getElementById('rtpFrame');
+  const warn = document.getElementById('rtpWarn'); warn.style.display = 'none';
+  f.onload = ()=>{
+    try{
+      const d = f.contentDocument, w = f.contentWindow;
+      if(w.__rtpFit) w.__rtpFit();
+      const H = Math.max(d.body.scrollHeight, 400), sc = Math.min(1, (prev.clientWidth-20)/794);
+      f.style.width = '794px'; f.style.height = H+'px'; f.style.transform = `scale(${sc})`;
+      f.style.marginBottom = (-(H*(1-sc)))+'px'; f.style.marginRight = (-(794*(1-sc)))+'px';
+      const over = w.__rtpOver||0;
+      if(over){ warn.textContent = `⚠ ${over}개 칸은 내용이 너무 길어 가장 작은 글씨(6pt)로도 다 들어가지 않습니다. 미리보기에서 빨간 테두리 칸을 확인해 내용을 줄여주세요.`; warn.style.display = 'block'; }
+    }catch(e){ console.warn('rtPrint 미리보기 계산 실패', e); }
+  };
+  f.srcdoc = _rtpDoc(cards);
+}
+function rtPrintRemoveAt(i){
+  const k = [..._rtPrintSel.keys()][i]; if(k===undefined) return;
+  _rtPrintSel.delete(k); rtpSync();
+  if(!_rtPrintSel.size){ closeModal('rtPrintModal'); toast('출력할 건이 없어 닫았습니다.'); return; }
+  rtPrintRender();
+}
+function rtPrintClearAll(){ _rtPrintSel.clear(); rtpSync(); closeModal('rtPrintModal'); }
+function rtPrintGo(){
+  const f = document.getElementById('rtpFrame');
+  if(!f || !f.contentWindow || !_rtPrintSel.size){ toast('인쇄할 내용이 없습니다.'); return; }
+  try{ f.contentWindow.__rtpFit && f.contentWindow.__rtpFit(); f.contentWindow.focus(); f.contentWindow.print(); }
+  catch(e){ console.warn('rtPrint 실패', e); toast('인쇄 창을 열지 못했습니다. 다시 시도해주세요.'); }
+}
+
 
 function _cpPad(n){ return String(n).padStart(2,'0'); }
 function _cpYmd(v){
@@ -45671,7 +45909,7 @@ function cpInit(){
   if(!_cpInited){
     _cpInited = true;
     cpBuildEntry();
-    document.getElementById('cpHead').innerHTML = '<tr>'+CP_COLS.map(c=>c.k==='type'
+    document.getElementById('cpHead').innerHTML = '<tr><th class="rt-ck"><input type="checkbox" id="cpCkAll" title="이 화면의 건 전체 선택/해제" onchange="rtpToggleAll(\'cp\',this.checked)"></th>'+CP_COLS.map(c=>c.k==='type'
       ? `<th class="${c.cls}">${c.h}<select class="rt-hfilter" id="cpTypeFilter" onchange="cpTypeFilterChanged()" title="반품/교환만 보기"></select></th>`
       : `<th class="${c.cls}">${c.h}</th>`).join('')+'<th style="width:70px;">관리</th>';
     document.getElementById('cpMonth').value = _pivToday().slice(0,7);
@@ -45742,10 +45980,11 @@ function cpRender(){
   const maxP = Math.max(1, Math.ceil(list.length/CP_PAGE_SIZE));
   if(_cpPage > maxP-1) _cpPage = maxP-1;
   const body = document.getElementById('cpBody');
-  const span = CP_COLS.length+1;
+  const span = CP_COLS.length+2;
   if(!_cpLoaded) body.innerHTML = `<tr><td colspan="${span}" class="cs-empty">불러오는 중…</td></tr>`;
   else if(!list.length) body.innerHTML = `<tr><td colspan="${span}" class="cs-empty">${q||_cpFilter!=='all'||_cpTypeFilter?'조건에 맞는 건이 없습니다.':'이 달에 등록된 건이 없습니다. “📤 엑셀 업로드”로 쿠팡 반품·교환 엑셀을 올려주세요.'}</td></tr>`;
   else body.innerHTML = list.slice(_cpPage*CP_PAGE_SIZE,(_cpPage+1)*CP_PAGE_SIZE).map(r=>_cpRowHtml(r,canEdit)).join('');
+  rtpSync();
   document.getElementById('cpPager').innerHTML = _rgmPagerHtml(_cpPage, CP_PAGE_SIZE, list.length, 'cpGoto');
 }
 function _cpRowHtml(r, canEdit){
@@ -45755,6 +45994,7 @@ function _cpRowHtml(r, canEdit){
     ? `<select class="cp-stsel" style="${CP_ST_STYLE[r.status]||''}" onclick="event.stopPropagation()" onchange="cpStatusAsk('${r.id}',this)">${_cpOpts(r.type).map(s=>`<option value="${s}" ${s===r.status?'selected':''}>${s}</option>`).join('')}</select>`
     : `<span class="rt-tst" style="${CP_ST_STYLE[r.status]||''}">${_esc(r.status||'')}</span>`;
   const warn = r.matched===false ? '<span title="매출관리 통합에서 주문번호를 찾지 못해 엑셀 값을 사용했습니다" style="cursor:help;">⚠ </span>' : '';
+    ${_rtpCkCell('cp', r.id)}
   return `<tr class="rt-click${r.status==='처리완료'?' rt-done':''}${r.status==='교환철회'?' cp-wd':''}${r.id===_cpFlashId?' rt-flash':''}" onclick="cpOpenView('${r.id}')">
     <td class="rt-nw">${_esc(r.date||'')}</td>
     <td class="rt-nw">${type}</td>
@@ -45882,6 +46122,7 @@ function cpBuildEntry(){
   const kd = ` onkeydown="rtEntryKey(event,this)"`;
   const inp = (k, ph, extra)=>`<input class="rt-in" id="cpE_${k}" data-k="${k}" type="text" autocomplete="off" placeholder="${ph||''}"${kd}${extra||''}>`;
   const sel = (k, opts, ph, def)=>`<select class="rt-in" id="cpE_${k}" data-k="${k}"${kd}>${ph?`<option value="">${ph}</option>`:''}${opts.map(o=>`<option value="${o}" ${o===def?'selected':''}>${o}</option>`).join('')}</select>`;
+    <td class="rt-ck"></td>
   tb.innerHTML = `<tr>
     <td class="rt-w-m">${inp('date','예 1022',' onblur="rtEntryDateBlur(this)"')}</td>
     <td class="rt-w-s">${sel('type',['반품','교환'],'구분')}</td>
