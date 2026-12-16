@@ -45178,8 +45178,8 @@ function rtRender(){
   if(!_rtLoaded) body.innerHTML = `<tr><td colspan="${RT_COLS.length+2}" class="cs-empty">불러오는 중…</td></tr>`;
   else if(!list.length) body.innerHTML = `<tr><td colspan="${RT_COLS.length+2}" class="cs-empty">${q||_rtFilter!=='all'?'조건에 맞는 접수 건이 없습니다.':'이 달에 접수된 건이 없습니다. “＋ 수거접수 등록”으로 추가하세요.'}</td></tr>`;
   else body.innerHTML = list.slice(_rtPage*RT_PAGE_SIZE,(_rtPage+1)*RT_PAGE_SIZE).map(r=>_rtRowHtml(r,canEdit)).join('');
-  rtpSync();
   document.getElementById('rtPager').innerHTML = _rgmPagerHtml(_rtPage, RT_PAGE_SIZE, list.length, 'rtGoto');
+  rtpSync();
 }
 
 // 저장된 건의 구분을 [수정하기] 없이 바로 고르는 선택칸 (목록·상세 팝업 공용) — 고르면 구분만 저장
@@ -45223,8 +45223,8 @@ function _rtRowHtml(r, canEdit){
     ? `<div class="rt-trk" data-no="${_esc(r.trackNo||'')}" data-car="${_esc(r.carrier||RT_DEF_CAR)}"><select class="rt-car" onchange="rtTrkDirty(this)">${RT_CARRIERS.map(c=>`<option value="${c[0]}" ${c[0]===(r.carrier||RT_DEF_CAR)?'selected':''}>${c[2]}</option>`).join('')}</select><input class="rt-trk-in" inputmode="numeric" placeholder="반송장번호" value="${_esc(r.trackNo||'')}" oninput="rtTrkDirty(this)" onkeydown="if(event.key==='Enter')rtTrkSave('${r.id}',this)"><button class="rt-trk-save" onclick="rtTrkSave('${r.id}',this)">저장</button></div>`
     : (r.trackNo ? `${_esc(_rtCarName(r.carrier,true))} ${_esc(r.trackNo)}` : '');
   const flash = (r.id===_rtFlashId) ? ' rt-flash' : '';
-    ${_rtpCkCell('rt', r.id)}
   return `<tr class="rt-click${r.done?' rt-done':''}${stg==='입고'?' rt-recv':''}${flash}" onclick="rtOpenView('${r.id}')">
+    ${_rtpCkCell('rt', r.id)}
     <td class="rt-nw">${cat}</td>
     <td class="rt-nw">${_esc(r.staff||'')}</td>
     <td class="rt-nw">${_esc(r.date||'')}</td>
@@ -45320,8 +45320,8 @@ function rtBuildEntry(){
   const tb = document.getElementById('rtEntry'); if(!tb) return;
   const kd = ` onkeydown="rtEntryKey(event,this)"`;
   const inp = (k, ph, extra)=>`<input class="rt-in" id="rtE_${k}" data-k="${k}" type="text" autocomplete="off" placeholder="${ph||''}"${kd}${extra||''}>`;
-    <td class="rt-ck"></td>
   tb.innerHTML = `<tr>
+    <td class="rt-ck"></td>
     <td class="rt-w-s"><select class="rt-in" id="rtE_cat" data-k="cat"${kd}><option value="">구분</option>${RT_CATS.map(c=>`<option value="${c}">${c}</option>`).join('')}</select></td>
     <td class="rt-es" title="입력하는 사람이 자동으로 접수자가 됩니다"><b id="rtE_staff"></b></td>
     <td class="rt-w-m">${inp('date','예 1022',' onblur="rtEntryDateBlur(this)"')}</td>
@@ -45653,6 +45653,7 @@ let _cpFlashId = null, _cpEntryBusy = false;
 let _cpLastFiles = [];
 let _cpPending = null;      // 업로드 대기 {recs, files}
 let _cpStAsk = null;        // 처리여부 변경 확인 대기 {id, to}
+
 // ══════════════════════════════════════════════
 // 🖨 반품건 출력 — 수거접수·쿠팡 반품·교환에서 체크한 건을 한데 모아 A4 한 장에 6건(2열×3행)씩 인쇄
 //  읽기 전용: 화면에 있는 건을 인쇄용 HTML 로 바꿀 뿐 DB 에 아무것도 쓰지 않는다(저장·수정·삭제 없음).
@@ -45838,7 +45839,6 @@ function rtPrintGo(){
   catch(e){ console.warn('rtPrint 실패', e); toast('인쇄 창을 열지 못했습니다. 다시 시도해주세요.'); }
 }
 
-
 function _cpPad(n){ return String(n).padStart(2,'0'); }
 function _cpYmd(v){
   if(v==null || v==='') return '';
@@ -45984,8 +45984,8 @@ function cpRender(){
   if(!_cpLoaded) body.innerHTML = `<tr><td colspan="${span}" class="cs-empty">불러오는 중…</td></tr>`;
   else if(!list.length) body.innerHTML = `<tr><td colspan="${span}" class="cs-empty">${q||_cpFilter!=='all'||_cpTypeFilter?'조건에 맞는 건이 없습니다.':'이 달에 등록된 건이 없습니다. “📤 엑셀 업로드”로 쿠팡 반품·교환 엑셀을 올려주세요.'}</td></tr>`;
   else body.innerHTML = list.slice(_cpPage*CP_PAGE_SIZE,(_cpPage+1)*CP_PAGE_SIZE).map(r=>_cpRowHtml(r,canEdit)).join('');
-  rtpSync();
   document.getElementById('cpPager').innerHTML = _rgmPagerHtml(_cpPage, CP_PAGE_SIZE, list.length, 'cpGoto');
+  rtpSync();
 }
 function _cpRowHtml(r, canEdit){
   const ell = (v,small,extra)=>`<td class="rt-l"><div class="rt-ell${small?' rt-ell-s':''}" ${extra||''}>${_esc(v||'')}</div></td>`;
@@ -45994,8 +45994,8 @@ function _cpRowHtml(r, canEdit){
     ? `<select class="cp-stsel" style="${CP_ST_STYLE[r.status]||''}" onclick="event.stopPropagation()" onchange="cpStatusAsk('${r.id}',this)">${_cpOpts(r.type).map(s=>`<option value="${s}" ${s===r.status?'selected':''}>${s}</option>`).join('')}</select>`
     : `<span class="rt-tst" style="${CP_ST_STYLE[r.status]||''}">${_esc(r.status||'')}</span>`;
   const warn = r.matched===false ? '<span title="매출관리 통합에서 주문번호를 찾지 못해 엑셀 값을 사용했습니다" style="cursor:help;">⚠ </span>' : '';
-    ${_rtpCkCell('cp', r.id)}
   return `<tr class="rt-click${r.status==='처리완료'?' rt-done':''}${r.status==='교환철회'?' cp-wd':''}${r.id===_cpFlashId?' rt-flash':''}" onclick="cpOpenView('${r.id}')">
+    ${_rtpCkCell('cp', r.id)}
     <td class="rt-nw">${_esc(r.date||'')}</td>
     <td class="rt-nw">${type}</td>
     <td class="rt-nw"><b>${_esc(r.name||'')}</b></td>
@@ -46122,8 +46122,8 @@ function cpBuildEntry(){
   const kd = ` onkeydown="rtEntryKey(event,this)"`;
   const inp = (k, ph, extra)=>`<input class="rt-in" id="cpE_${k}" data-k="${k}" type="text" autocomplete="off" placeholder="${ph||''}"${kd}${extra||''}>`;
   const sel = (k, opts, ph, def)=>`<select class="rt-in" id="cpE_${k}" data-k="${k}"${kd}>${ph?`<option value="">${ph}</option>`:''}${opts.map(o=>`<option value="${o}" ${o===def?'selected':''}>${o}</option>`).join('')}</select>`;
-    <td class="rt-ck"></td>
   tb.innerHTML = `<tr>
+    <td class="rt-ck"></td>
     <td class="rt-w-m">${inp('date','예 1022',' onblur="rtEntryDateBlur(this)"')}</td>
     <td class="rt-w-s">${sel('type',['반품','교환'],'구분')}</td>
     <td class="rt-w-s">${inp('name','고객명 *')}</td>
