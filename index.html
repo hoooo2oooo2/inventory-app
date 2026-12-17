@@ -10527,7 +10527,7 @@ HOME_PROVIDERS.consign=function(){
   const cost=o=>Array.isArray(o.items)?o.items.reduce((s,it)=>s+(it.vatTotal||0),0):(o.vatTotal||((o.vatUnit||0)*(o.qty||0)));
   const {ym}=_hmCur(), mon=O.filter(o=>String(o.date||'').startsWith(ym));
   const noSettle=O.filter(o=>!((o.settlement||0)>0));
-  let settle=0, margin=0; mon.forEach(o=>{ if((o.settlement||0)>0){ settle+=o.settlement; margin+=o.settlement+_csCustShipOf(V,o.vendorId)-cost(o)-(o.shipping||0); } });
+  let settle=0, margin=0; mon.forEach(o=>{ if((o.settlement||0)>0){ settle+=o.settlement; margin+=o.settlement+_csCustShipOf(V,o.vendorId)-cost(o)-(o.shipping||0)-_csFlexDeductOf(V,o.vendorId,(o.items||[]).map(it=>it.productName)); } });
   return {cap:`전체 주문 ${_hmN(O.length)}건 · 정산금액이 비어 있으면 '미입력'으로 집계`, lMax:4, kpis:[
       {l:'정산 미입력',v:noSettle.length,u:'건',tone:noSettle.length?'orange':'green'},
       {l:'이번 달 주문',v:mon.length,u:'건',tone:'blue'},
@@ -41165,15 +41165,30 @@ function _csCustShipOf(vendors, vid){
   return v.name==='비츠온' ? 3000 : 0;
 }
 function _csCustShip(vid){ return _csCustShipOf(_csVendors, vid); }
+// 비츠온: 상품명에 '플렉시블'이 들어간 제품이 있는 주문은 마진에서 3,500원을 1회 차감(주문 1건당, 2026-12-17 사용자 지정).
+//  저장된 주문 값은 바꾸지 않고 계산에서만 뺀다(과거 주문도 화면 계산에 같이 반영). names = 주문의 상품명 배열.
+const _CS_FLEX_KW = '플렉시블', _CS_FLEX_DED = 3500;
+function _csFlexDeductOf(vendors, vid, names){
+  const v=(Array.isArray(vendors)?vendors:[]).find(x=>x.id===vid);
+  if(!v || v.name!=='비츠온') return 0;
+  return (names||[]).some(n=>String(n||'').includes(_CS_FLEX_KW)) ? _CS_FLEX_DED : 0;
+}
+function _csFlexOf(o){ return _csFlexDeductOf(_csVendors, o.vendorId, (o.items||[]).map(it=>it.productName)); }
 function _csOrderMargin(o){
   const cost=(o.vatTotal||0), ship=(o.shipping||0);
   const has=(o.settlement||0)>0;
   const add=has?_csCustShip(o.vendorId):0;          // 고객 별도 배송비(비츠온 3,000원 등)
+  const flex=has?_csFlexOf(o):0;                    // 비츠온 플렉시블 제품 주문 — 마진에서 3,500원 차감
   const rev=has?o.settlement+add:0;                 // 고객이 실제 지불한 총액 = 결제금액 + 고객 배송비
-  const margin=has?rev-cost-ship:null;
+  const margin=has?rev-cost-ship-flex:null;
   const rate=has?margin/rev*100:null;
-  return {cost,ship,has,margin,rate,add,rev};
+  return {cost,ship,has,margin,rate,add,rev,flex};
 }
+function _csMarginTitle(m){
+  const p=[]; if(m.add>0) p.push(`결제금액 + 고객 별도 배송비 ${_csWon(m.add)} 기준`); if(m.flex>0) p.push(`플렉시블 제품 주문: 마진에서 ${_csWon(m.flex)} 차감`);
+  return p.length ? ` title="${p.join(' · ')}"` : '';
+}
+function _csMarginHtml(m){ return (m.margin==null?'—':_csWon(m.margin)) + (m.flex>0?`<div style="font-size:10.5px;font-weight:400;color:var(--tx2);">플렉시블 −${_csWon(m.flex)}</div>`:''); }
 
 function csInit(){
   if(!_csLoaded){ csLoadAll(); }
@@ -41290,7 +41305,7 @@ function csRenderVHead(){
   el.innerHTML = `
     <div>
       <div class="cs-vhead-name">${v?`🚚 ${_csEsc(v.name)} ${_csTypeTag(t)} <button class="cs-mini-btn" onclick="csOpenVendorModal('${v.id}')">✏️ 편집</button>`:'📦 전체 위탁업체'}</div>
-      <div class="cs2-desc">${v?`${_CS_FX[t]}${_csCustShip(v.id)>0?` (+ 고객 별도 배송비 ${_csWon(_csCustShip(v.id))}/건 가산)`:''}${t==='out'&&v.returnFee>0?` · 반품비(변심) ${_csWon(v.returnFee)}/건`:''} · 택배비는 월말 결제`:'왼쪽에서 위탁업체를 고르면 그 업체만 모아서 봅니다. 마진은 업체 유형별 공식으로 계산됩니다.'}</div>
+      <div class="cs2-desc">${v?`${_CS_FX[t]}${_csCustShip(v.id)>0?` (+ 고객 별도 배송비 ${_csWon(_csCustShip(v.id))}/건 가산)`:''}${v.name==='비츠온'?` · 상품명에 '${_CS_FLEX_KW}' 포함 주문은 마진 −${_csWon(_CS_FLEX_DED)}(주문 1건당)`:''}${t==='out'&&v.returnFee>0?` · 반품비(변심) ${_csWon(v.returnFee)}/건`:''} · 택배비는 월말 결제`:'왼쪽에서 위탁업체를 고르면 그 업체만 모아서 봅니다. 마진은 업체 유형별 공식으로 계산됩니다.'}</div>
       ${v?_csContactHtml(v):''}
     </div>
     <div class="cs-vhead-stats">
@@ -41529,7 +41544,7 @@ async function csOpenOrderModal(id){
 function csOrderApplyType(){
   const vid = document.getElementById('csOVendor').value, t = _csVType(vid), inc = t==='out' && _csShipIncluded(vid);
   const set=(id,txt)=>{ const el=document.getElementById(id); if(el) el.textContent=txt; };
-  const fx=document.getElementById('csOFx'); if(fx) fx.innerHTML = `${_csTypeTag(t)} <b>${_CS_FX[t]}</b> ${inc?'— 택배비를 포함해 입금받으므로 업체 입금 단가는 도매가 × 수량 + 택배비로 자동 채워집니다.':t==='out'?'— 업체 입금 단가는 도매가 × 수량으로 자동 채워집니다.':'— 고객 결제금액을 직접 입력하세요.'}${_csCustShip(vid)>0?` <b>고객이 따로 낸 배송비 ${_csWon(_csCustShip(vid))}</b>가 마진에 더해집니다.`:''}`;
+  const fx=document.getElementById('csOFx'); if(fx) fx.innerHTML = `${_csTypeTag(t)} <b>${_CS_FX[t]}</b> ${inc?'— 택배비를 포함해 입금받으므로 업체 입금 단가는 도매가 × 수량 + 택배비로 자동 채워집니다.':t==='out'?'— 업체 입금 단가는 도매가 × 수량으로 자동 채워집니다.':'— 고객 결제금액을 직접 입력하세요.'}${_csCustShip(vid)>0?` <b>고객이 따로 낸 배송비 ${_csWon(_csCustShip(vid))}</b>가 마진에 더해집니다.`:''}${_csVendorName(vid)==='비츠온'?` <b>상품명에 '${_CS_FLEX_KW}'이 들어간 제품이 있으면 마진에서 ${_csWon(_CS_FLEX_DED)}이 차감</b>됩니다(주문 1건당).`:''}`;
   set('csOSetLbl', inc ? '업체 입금 단가 (도매가 합계 + 택배비 · 자동, 필요하면 수정)' : t==='out' ? '업체 입금 단가 (도매가 합계 · 자동, 필요하면 수정)' : '고객 결제금액 (고객이 우리에게 결제한 금액)');
   set('csOCostLbl', t==='out' ? '제품원가 합계' : '도매가 합계');
   set('csOGetLbl', t==='out' ? '업체 입금 단가' : '고객 결제금액');
@@ -41583,7 +41598,8 @@ function csOrderRecalc(){
   if(t==='out' && !_csOSetManual) setEl.value = supply>0 ? supply+incShip : '';
   const set = Math.max(0, Number(setEl.value)||0), ship = Math.max(0, Number(shipEl.value)||0);
   const add = set>0 ? _csCustShip(document.getElementById('csOVendor').value) : 0;   // 고객 별도 배송비(비츠온 3,000 등) 마진에 가산
-  const m = set>0 ? set+add-cost-ship : null;
+  const flex = set>0 ? _csFlexDeductOf(_csVendors, document.getElementById('csOVendor').value, Object.entries(_csOrderQty).filter(([,q])=>q>0).map(([pid])=>(_csProducts.find(x=>x.id===pid)||{}).name)) : 0;   // 비츠온 플렉시블 제품: 마진 −3,500
+  const m = set>0 ? set+add-cost-ship-flex : null;
   document.getElementById('csOItemCnt').textContent = cnt+'개 품목';
   document.getElementById('csOVatPreview').textContent = _csWon(cost);
   document.getElementById('csOGetPreview').textContent = set>0 ? _csWon(set) : '—';
@@ -41699,7 +41715,7 @@ function csRenderOrders(){
       if(i===0){
         h += `<td ${rs}><input type="number" min="0" class="cs-cell-inp ${m.has?'':'cs-empty-hint'}" value="${o.settlement||''}" placeholder="입력" oninput="csOnSettle('${_csEsc(o.id)}',this.value)" onchange="csSaveOrders()">${auto?`<span class="cs2-auto">${inc?'도매가+택배비 자동':'도매가 자동'}</span>`:''}${_csOrderOffHtml(o, ot)}</td>
           <td ${rs}><input type="number" min="0" class="cs-cell-inp ${(o.shipping||0)?'':'cs-empty-hint'}" value="${o.shipping||''}" placeholder="입력" oninput="csOnShip('${_csEsc(o.id)}',this.value)" onchange="csSaveOrders()"></td>
-          <td ${rs} id="csMargin_${_csEsc(o.id)}" class="${m.margin==null?'':(m.margin>=0?'cs-pos':'cs-neg')}" style="font-weight:700;"${m.add>0?` title="결제금액 + 고객 별도 배송비 ${_csWon(m.add)} 기준"`:''}>${m.margin==null?'—':_csWon(m.margin)}</td>
+          <td ${rs} id="csMargin_${_csEsc(o.id)}" class="${m.margin==null?'':(m.margin>=0?'cs-pos':'cs-neg')}" style="font-weight:700;"${_csMarginTitle(m)}>${_csMarginHtml(m)}</td>
           <td ${rs} id="csRate_${_csEsc(o.id)}" class="${m.rate==null?'':(m.rate>=0?'cs-pos':'cs-neg')}" style="font-weight:700;">${m.rate==null?'—':m.rate.toFixed(1)+'%'}</td>
           <td ${rs} style="text-align:center;">${ot==='out'?`<button class="cs-icon-btn" onclick="csOpenRetModal(null,'${_csEsc(o.id)}')" title="이 주문 반품 접수">↩️</button>`:''}<button class="cs-icon-btn cs-edit-btn" onclick="csOpenOrderModal('${_csEsc(o.id)}')" title="수정">✏️</button><button class="cs-icon-btn cs-del-btn" onclick="csDeleteOrder('${_csEsc(o.id)}')" title="삭제">🗑</button></td>`;
       }
@@ -41720,7 +41736,7 @@ function csOnSettle(id, val){
 }
 function csRecomputeRow(o){
   const m = _csOrderMargin(o);
-  const mEl=document.getElementById('csMargin_'+o.id); if(mEl){ mEl.textContent=m.margin==null?'—':_csWon(m.margin); mEl.className=m.margin==null?'':(m.margin>=0?'cs-pos':'cs-neg'); }
+  const mEl=document.getElementById('csMargin_'+o.id); if(mEl){ mEl.innerHTML=_csMarginHtml(m); mEl.className=m.margin==null?'':(m.margin>=0?'cs-pos':'cs-neg'); }
   const rEl=document.getElementById('csRate_'+o.id); if(rEl){ rEl.textContent=m.rate==null?'—':m.rate.toFixed(1)+'%'; rEl.className=m.rate==null?'':(m.rate>=0?'cs-pos':'cs-neg'); }
 }
 async function csSaveOrders(){ await cloudKvSave('consign_orders', _csOrders); }
@@ -44411,13 +44427,13 @@ function pbRenderSummary(){
   const by = new Map();
   rows.forEach(r=>{ const k = String(r.staff||'').trim() || '미지정'; const o = by.get(k) || { sum:0, n:0 }; o.sum += Number(r.amount)||0; o.n++; by.set(k,o); });
   const total = rows.reduce((t,r)=>t+(Number(r.amount)||0),0);
+  const mm = ym ? Number(ym.slice(5,7))+'월' : '';
   // 세금계산서·현금영수증 "발행" 건(입금 여부와 무관, 발행된 금액 기준) — 종류별 합계
   const issued = _pbMonthRows.filter(r=>String(r.date||'').startsWith(ym) && r.amount!=null && (_pbNormInvoice(r.invoice)==='세금계산서' || _pbNormInvoice(r.invoice)==='현금영수증'));
   const iss = { '세금계산서':{ sum:0, n:0 }, '현금영수증':{ sum:0, n:0 } };
   issued.forEach(r=>{ const o = iss[_pbNormInvoice(r.invoice)]; o.sum += Number(r.amount)||0; o.n++; });
   const issTotal = issued.reduce((t,r)=>t+(Number(r.amount)||0),0);
   const grand = total + issTotal, grandN = rows.length + issued.length;
-  const mm = ym ? Number(ym.slice(5,7))+'월' : '';
   box.innerHTML = `<span class="pb-sum-title">💰 ${mm} 계산서 x · 입금완료 합계</span>`
     + (rows.length ? [...by.entries()].sort((a,b)=>b[1].sum-a[1].sum).map(([k,o])=>`<span class="piv-badge piv-st piv-st-${_pivStaffColor(k, _pbAll)}">${_esc(k)} ${_pivNum(o.sum)}원 · ${o.n}건</span>`).join('') : '<span class="piv-hint" style="margin:0;">해당 건이 없습니다.</span>')
     + `<span class="pb-sum-total">총 합계 ${_pivNum(total)}원 · ${rows.length}건</span>`
