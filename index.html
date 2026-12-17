@@ -3481,6 +3481,14 @@ html.mob-native .lcr-det-val{font-size:15px;}
 .rt-table th.rt-w-l{min-width:80px;}
 #rtEntry td.rt-w-l .rt-in,#cpEntry td.rt-w-l .rt-in{min-width:76px;}
 .rt-it{white-space:normal;max-width:none;overflow-wrap:anywhere;}
+/* 수거 제품 줄: 이름은 줄바꿈으로 전부 보이게(★헤드만 포함), 수량·헤드만 체크·✕는 아래 줄 */
+.rt-chip{flex-wrap:wrap;row-gap:3px;}
+.rt-chip-n{flex:1 1 100%;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.35;}
+.rt-chip-h{display:flex;align-items:center;gap:4px;font-size:12.5px;font-weight:700;color:var(--tx);cursor:pointer;white-space:nowrap;margin-left:4px;}
+.rt-chip-h input,.rt-head-ck input{width:15px;height:15px;margin:0;cursor:pointer;accent-color:var(--brand);}
+.rt-chip-x{margin-left:auto;}
+.rt-head-ck{display:flex;align-items:center;gap:4px;font-size:13px;font-weight:700;color:var(--tx);cursor:pointer;white-space:nowrap;padding:0 4px;}
+.rt-drop-free{border-top:1px dashed var(--bd);}
 .rt-print-btn{font-weight:700;}
 .rt-print-btn.on{background:var(--brand);color:#fff;border-color:var(--brand);}
 #rtPrintModal>.modal{max-width:1120px;padding:18px 22px;}
@@ -5628,8 +5636,8 @@ html.mob-native .lcr-det-val{font-size:15px;}
       <div class="field"><label>수취인명 *</label><input type="text" id="rtFRecipient" autocomplete="off"></div>
       <div class="field"><label>연락처</label><input type="text" id="rtFPhone" autocomplete="off" onblur="rtPhoneBlur()" placeholder="010-0000-0000"></div>
       <div class="field piv-span2"><label>주소</label><input type="text" id="rtFAddr" autocomplete="off"></div>
-      <div class="field piv-span2"><label>상품명 (운영관리 백데이터에서 선택)</label>
-        <div style="display:flex;gap:6px;align-items:stretch;"><input type="text" id="rtFProduct" readonly placeholder="🔍 상품 선택 버튼을 눌러 백데이터에서 가져오세요" style="cursor:pointer;" onclick="rtPickProduct()"><button type="button" class="cs-mini-btn" style="white-space:nowrap;font-size:13px;padding:0 12px;" onclick="rtPickProduct()">🔍 상품 선택</button><button type="button" class="cs-mini-btn" style="white-space:nowrap;font-size:13px;padding:0 10px;" onclick="rtClearProduct()">지우기</button></div>
+      <div class="field piv-span2"><label>상품명 (백데이터에서 선택하거나 직접 입력)</label>
+        <div style="display:flex;gap:6px;align-items:stretch;"><input type="text" id="rtFProduct" autocomplete="off" placeholder="🔍 상품 선택 버튼으로 가져오거나, 목록에 없는 제품은 직접 입력" oninput="rtProdTyped()"><button type="button" class="cs-mini-btn" style="white-space:nowrap;font-size:13px;padding:0 12px;" onclick="rtPickProduct()">🔍 상품 선택</button><label class="rt-head-ck" title="정원등 헤드만 수거할 때 체크 — 상품명 뒤에 ★헤드만 이 붙습니다"><input type="checkbox" id="rtFHead" onchange="rtHeadToggle(this.checked)">헤드만</label><button type="button" class="cs-mini-btn" style="white-space:nowrap;font-size:13px;padding:0 10px;" onclick="rtClearProduct()">지우기</button></div>
         <input type="hidden" id="rtFProductCode"></div>
       <div class="field"><label>요청수량</label><input type="text" id="rtFQty" autocomplete="off"></div>
       <div class="field piv-span3"><label>증상</label><textarea id="rtFSymptom"></textarea></div>
@@ -45277,32 +45285,59 @@ function rtViewToEdit(){
   closeModal('rtViewModal');
   rtOpenModal(id);
 }
-// 상품명은 직접 입력하지 않고 운영관리 백데이터(공용 상품 검색 팝업)에서 선택 — 코드도 함께 저장
+// 상품명: 운영관리 백데이터(공용 상품 검색 팝업)에서 선택(코드도 함께 저장)하거나, 목록에 없는 제품은 직접 입력(코드 없이 이름만)
+//  [헤드만] 체크 → 상품명 뒤에 ' ★헤드만'. data-base = 선택한 상품의 원래 이름(이름을 고쳐 쓰면 코드를 비움)
 function rtPickProduct(){
   if(!_rtCanEdit()) return;
   bdPickerOpen({ title:'🔍 수거 상품 선택 (코드·상품명)', initial:'', allowFree:false, onPick:r=>{
-    document.getElementById('rtFProduct').value = r.name || r.code || '';
+    const el = document.getElementById('rtFProduct');
+    const nm = r.name || r.code || '';
+    el.dataset.base = nm;
+    document.getElementById('rtFHead').checked = false;
+    el.value = nm;
     document.getElementById('rtFProductCode').value = r.code || '';
     document.getElementById('rtFQty').disabled = false;
   }});
 }
 function rtClearProduct(){
-  document.getElementById('rtFProduct').value = '';
+  const el = document.getElementById('rtFProduct');
+  el.value = ''; el.dataset.base = '';
+  document.getElementById('rtFHead').checked = false;
   document.getElementById('rtFProductCode').value = '';
   document.getElementById('rtFQty').disabled = false;
+}
+function rtProdTyped(){   // 직접 타이핑: 선택해 둔 상품 이름과 달라지면 코드를 비워 '직접 입력 제품'으로 취급
+  const el = document.getElementById('rtFProduct');
+  if(_rtStripHead(el.value) !== (el.dataset.base||'')){ el.dataset.base = ''; document.getElementById('rtFProductCode').value = ''; }
+  document.getElementById('rtFHead').checked = /★헤드만\s*$/.test(el.value);
+}
+function rtHeadToggle(on){
+  const el = document.getElementById('rtFProduct'), base = _rtStripHead(el.value);
+  if(!base){ document.getElementById('rtFHead').checked = false; toast('상품명을 먼저 선택하거나 입력해주세요.'); return; }
+  el.value = on ? base+' '+RT_HEAD_TAG : base;
 }
 // ───────────────── 엑셀처럼 바로 입력하는 줄 (표 맨 위) ─────────────────
 //  Tab=다음 칸 / Enter=저장하고 같은 자리에 새 빈 줄 / 구분=선택 / 접수자=입력하는 사람 자동 / 상품명=백데이터 검색해서 선택
 //  날짜는 숫자만 쳐도 됨(1022 → 올해 10-22, 20261022, 26.10.22 …). 한글 입력 중 Enter(조합 확정)는 저장으로 보지 않음.
 // 수거할 제품이 여러 종류일 때: 상품을 고를 때마다 아래에 한 줄씩 쌓임(제품별 수량 입력, ✕로 빼기)
 //  Enter(제품 선택) → 수량 입력 → Enter → 상품 검색칸으로 돌아와 다음 제품 추가 / 검색칸이 빈 채로 Enter → 저장
+//  정원등 '헤드만' 수거: 제품 줄의 [헤드만] 체크 → 상품명 뒤에 ' ★헤드만' 이 붙음(체크 해제하면 사라짐). 백데이터에 없는 제품은 검색칸에 그대로 적고 Enter(또는 목록의 ✏ 직접 입력) — 코드 없이 이름만 저장
+const RT_HEAD_TAG = '★헤드만';
+function _rtStripHead(s){ return String(s==null?'':s).replace(/\s*★헤드만\s*$/,'').trim(); }
+function _rtItemName(it){ return (it.base||'') + (it.head ? ' '+RT_HEAD_TAG : ''); }
 let _rtItems = [];
 function _rtItemsTotal(){ return _rtItems.reduce((t,x)=>t+(parseInt(x.qty,10)||0),0); }
 function _rtItemsTotText(){ return _rtItems.length ? `${_rtItemsTotal()}개${_rtItems.length>1?` (${_rtItems.length}종)`:''}` : '—'; }
 function rtItemsRender(){
   const box = document.getElementById('rtE_items'); if(!box) return;
-  box.innerHTML = _rtItems.map((it,i)=>`<div class="rt-chip"><span class="rt-chip-n" title="${_esc(it.name)}">${_esc(it.name)}</span><input class="rt-chip-q" inputmode="numeric" value="${_esc(it.qty)}" title="수량" onfocus="this.select()" oninput="rtItemQty(${i},this)" onkeydown="rtChipKey(event)"><button type="button" class="rt-chip-x" onclick="rtItemDel(${i})" title="이 제품 빼기">✕</button></div>`).join('');
+  box.innerHTML = _rtItems.map((it,i)=>`<div class="rt-chip"><span class="rt-chip-n" title="${_esc(it.name)}">${_esc(it.name)}</span><input class="rt-chip-q" inputmode="numeric" value="${_esc(it.qty)}" title="수량" onfocus="this.select()" oninput="rtItemQty(${i},this)" onkeydown="rtChipKey(event)"><label class="rt-chip-h" title="정원등 헤드만 수거할 때 체크 — 상품명 뒤에 ★헤드만 이 붙습니다"><input type="checkbox" ${it.head?'checked':''} onchange="rtItemHead(${i},this.checked)">헤드만</label><button type="button" class="rt-chip-x" onclick="rtItemDel(${i})" title="이 제품 빼기">✕</button></div>`).join('');
   const te = document.getElementById('rtE_qtyTot'); if(te) te.textContent = _rtItemsTotText();
+}
+function rtItemHead(i, on){
+  const it = _rtItems[i]; if(!it) return;
+  it.head = !!on; it.name = _rtItemName(it);
+  rtItemsRender();
+  document.querySelectorAll('#rtE_items .rt-chip-h input')[i]?.focus();
 }
 function rtItemQty(i, el){ el.value = el.value.replace(/\D/g,''); if(_rtItems[i]) _rtItems[i].qty = el.value; const te = document.getElementById('rtE_qtyTot'); if(te) te.textContent = _rtItemsTotText(); }
 function rtItemDel(i){ _rtItems.splice(i,1); rtItemsRender(); document.getElementById('rtE_product')?.focus(); }
@@ -45313,8 +45348,8 @@ function rtChipKey(e){
 }
 function rtEntryItemPicked(el){
   const pr = el._prod; if(!pr || !pr.name) return;
-  const ex = _rtItems.findIndex(x=>x.code===pr.code && x.name===pr.name);
-  if(ex>=0) _rtItems[ex].qty = String((parseInt(_rtItems[ex].qty,10)||0)+1); else _rtItems.push({ name:pr.name, code:pr.code, qty:'1' });
+  const ex = _rtItems.findIndex(x=>(x.code||'')===(pr.code||'') && x.base===pr.name && !x.head);
+  if(ex>=0) _rtItems[ex].qty = String((parseInt(_rtItems[ex].qty,10)||0)+1); else _rtItems.push({ name:pr.name, base:pr.name, code:pr.code||'', qty:'1', head:false });
   el.value = ''; el._prod = { name:'', code:'' };
   rtItemsRender();
   const q = document.querySelectorAll('#rtE_items .rt-chip-q'), t = q[ex>=0 ? ex : q.length-1];
@@ -45336,7 +45371,7 @@ function rtBuildEntry(){
     <td class="rt-w-s">${inp('recipient','수취인명 *')}</td>
     <td class="rt-w-m">${inp('phone','연락처',' onblur="this.value=_rtFmtPhone(this.value)"')}</td>
     <td class="rt-w-l">${inp('addr','주소')}</td>
-    <td class="rt-w-xl">${inp('product','🔍 상품 검색(코드·이름) — 여러 개 추가 가능',' data-onpick="rtEntryItemPicked" oninput="rtEntryProdInput(this)" onfocus="rtEntryProdInput(this)" onblur="rtEntryProdBlur(this)"')}<div class="rt-chips" id="rtE_items"></div></td>
+    <td class="rt-w-xl">${inp('product','🔍 상품 검색(코드·이름) · 없으면 직접 입력 후 Enter',' data-free="1" data-onpick="rtEntryItemPicked" oninput="rtEntryProdInput(this)" onfocus="rtEntryProdInput(this)" onblur="rtEntryProdBlur(this)"')}<div class="rt-chips" id="rtE_items"></div></td>
     <td class="rt-w-s rt-es" id="rtE_qtyTot" title="제품별 수량은 상품 칸에서 제품마다 입력합니다">—</td>
     <td class="rt-w-l">${inp('symptom','증상')}</td>
     <td class="rt-w-l">${inp('memo','처리내용')}</td>
@@ -45385,9 +45420,12 @@ function rtEntryProdInput(el){
   if(!loaded){ d.innerHTML = '<div class="rt-drop-e">상품 목록 불러오는 중…</div>'; _rtPlaceDrop(el); try{ pcEnsureBackdata().then(()=>{ if(document.activeElement===el) rtEntryProdInput(el); }); }catch(e){} return; }
   const toks = q.split(/\s+/).filter(Boolean);
   _rtDropList = _bdData.filter(r=>{ const hay = [r.code, r.name, ...(r.aliasCodes||[])].join(' ').toLowerCase(); return toks.every(t=>hay.includes(t)); }).slice(0,8);
+  if(el.dataset.free) _rtDropList.push({ free:true, name:el.value.trim() });   // 수거접수 입력줄: 맨 아래에 '직접 입력으로 추가' (일치 상품이 없으면 이것만 남음)
   _rtDropIdx = _rtDropList.length ? 0 : -1;
   d.innerHTML = _rtDropList.length
-    ? _rtDropList.map((r,i)=>`<div class="rt-drop-i${i===0?' on':''}" onmousedown="event.preventDefault();rtEntryPick(${i})">${_esc(r.name||'')}<small>${_esc(r.code||'')}${r.price!=null?' · '+Number(r.price).toLocaleString('ko-KR')+'원':''}</small></div>`).join('')
+    ? _rtDropList.map((r,i)=> r.free
+        ? `<div class="rt-drop-i rt-drop-free${i===0?' on':''}" onmousedown="event.preventDefault();rtEntryPick(${i})">✏ “${_esc(r.name)}” 직접 입력으로 추가<small>백데이터에 없는 제품 · Ctrl+Enter 로도 바로 추가</small></div>`
+        : `<div class="rt-drop-i${i===0?' on':''}" onmousedown="event.preventDefault();rtEntryPick(${i})">${_esc(r.name||'')}<small>${_esc(r.code||'')}${r.price!=null?' · '+Number(r.price).toLocaleString('ko-KR')+'원':''}</small></div>`).join('')
     : '<div class="rt-drop-e">일치하는 상품이 없습니다 (백데이터에 있는 상품만 선택할 수 있습니다)</div>';
   _rtPlaceDrop(el);
 }
@@ -45404,7 +45442,8 @@ function _rtDropMove(n){
 function rtEntryPick(i){
   const r = _rtDropList[i]; if(!r) return;
   const el = _rtDropEl; if(!el) return;
-  el._prod = { name: r.name||r.code||'', code: r.code||'' };
+  if(r.free){ const nm = (el.value||'').trim(); if(!nm) return; el._prod = { name:nm, code:'' }; }   // 직접 입력: 코드 없이 이름만
+  else el._prod = { name: r.name||r.code||'', code: r.code||'' };
   el.value = el._prod.name; el.classList.remove('rt-bad');
   _rtDrop().style.display = 'none'; _rtDropList = [];
   if(el.dataset.next) document.getElementById(el.dataset.next)?.focus();   // 선택하면 다음 칸(수량)으로
@@ -45413,6 +45452,7 @@ function rtEntryPick(i){
 function rtEntryProdBlur(el){
   setTimeout(()=>{
     const d = _rtDrop(); if(d) d.style.display = 'none';
+    if(el.dataset.free) return;   // 직접 입력 가능한 칸: 적어 둔 글자는 지우지 않음(저장 때 '추가 안 한 글자'를 알려줌)
     const pr = el._prod || { name:'', code:'' };
     if(el.value.trim() && el.value.trim()!==pr.name){ el.value = ''; el._prod = { name:'', code:'' }; toast('상품명은 검색 목록에서 골라 선택해주세요.'); }
   }, 150);
@@ -45440,11 +45480,18 @@ function rtEntryKey(e, el){
   if((e.key==='ArrowLeft' || e.key==='ArrowRight') && _rtArrowNav(e, el)) return;
   const k = el.dataset.k;
   if(el.dataset.noSave && !(k==='product' && _rtDropOpen())) return;   // 팝업 안 검색칸: 목록이 닫혀 있으면 Enter 로 저장하지 않음
+  if(k==='product' && el.dataset.free && e.key==='Enter' && (e.ctrlKey || e.shiftKey) && el.value.trim()){   // Ctrl/Shift+Enter: 목록과 상관없이 적은 글자 그대로 추가
+    e.preventDefault(); _rtDropEl = el; _rtDropList = [{ free:true, name:el.value.trim() }]; rtEntryPick(0); return;
+  }
   if(k==='product' && _rtDropOpen()){
     if(e.key==='ArrowDown'){ e.preventDefault(); _rtDropMove(1); return; }
     if(e.key==='ArrowUp'){ e.preventDefault(); _rtDropMove(-1); return; }
     if(e.key==='Escape'){ e.preventDefault(); _rtDrop().style.display = 'none'; return; }
-    if((e.key==='Enter' || e.key==='Tab') && _rtDropList.length){ e.preventDefault(); rtEntryPick(_rtDropIdx<0?0:_rtDropIdx); return; }
+    if((e.key==='Enter' || e.key==='Tab') && _rtDropList.length){
+      const cur = _rtDropList[_rtDropIdx<0?0:_rtDropIdx];
+      if(e.key==='Tab' && cur && cur.free) return;   // Tab 은 '직접 입력'을 확정하지 않고 그냥 이동(추가는 Enter)
+      e.preventDefault(); rtEntryPick(_rtDropIdx<0?0:_rtDropIdx); return;
+    }
   }
   if(e.key==='Enter'){ e.preventDefault(); (el.closest('#cpEntry') ? cpEntrySave : rtEntrySave)(); }
 }
@@ -45463,7 +45510,7 @@ async function rtEntrySave(){
   if(!g('recipient')){ bad('recipient','수취인명을 입력하세요.'); return; }
   const trackNo = g('trackNo').replace(/\D/g,'');
   if(trackNo && (trackNo.length<9 || trackNo.length>15)){ bad('trackNo','반송장번호는 숫자 9~15자리로 입력하세요.'); return; }
-  if(g('product')){ bad('product','검색칸에 글자가 남아 있습니다. 목록에서 상품을 골라 선택하거나 지워주세요.'); return; }
+  if(g('product')){ bad('product','상품 칸에 아직 추가하지 않은 글자가 있습니다. 목록에서 고르거나 Enter(직접 입력 추가)로 추가하고, 필요 없으면 지워주세요.'); return; }
   const items = _rtItems.map(x=>({ name:x.name, code:x.code, qty:String(parseInt(x.qty,10)||1) }));
   const prodTxt = items.map(x=>x.name).join(' / '), qtyTot = items.length ? String(items.reduce((t,x)=>t+(+x.qty),0)) : '';
   const carrier = g('carrier') || RT_DEF_CAR, now = new Date().toISOString();
@@ -45506,6 +45553,7 @@ function rtOpenModal(id){
     document.getElementById('rtF'+suffix).value = v==null ? '' : v;
   });
   document.getElementById('rtFProductCode').value = r.productCode || '';
+  { const pe = document.getElementById('rtFProduct'); pe.dataset.base = r.productCode ? _rtStripHead(r.product) : ''; document.getElementById('rtFHead').checked = /★헤드만\s*$/.test(r.product||''); }
   document.getElementById('rtFQty').disabled = _rtMulti(r);   // 제품이 여러 종류인 건은 합계 수량을 직접 고치지 않음(상품 선택 버튼으로 한 제품으로 바꿀 수는 있음)
   _pbSetSelect('rtFCat', r.cat || '', RT_CATS, '선택');
   document.getElementById('rtFCarrier').innerHTML = RT_CARRIERS.map(c=>`<option value="${c[0]}">${c[1]}</option>`).join('');
