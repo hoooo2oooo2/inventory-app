@@ -5718,6 +5718,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
       <div class="field"><label>수량</label><input type="text" id="cpFQty" autocomplete="off"></div>
       <div class="field"><label>배송비 주체</label><select id="cpFShipBy"></select></div>
       <div class="field"><label>처리여부</label><select id="cpFStatus"></select></div>
+      <div class="field piv-span3"><label>원송장 (우리가 보낸 운송장번호 · 여러 개면 쉼표로 구분)</label><input type="text" id="cpFOrigWb" autocomplete="off" placeholder="송장파일 취합에서 자동 기입됩니다. 틀리면 고치거나 비우세요"></div>
       <div class="field piv-span3"><label>비고란</label><textarea id="cpFNote"></textarea></div>
     </div>
     <div class="ma"><button class="btn" onclick="closeModal('cpModal')">취소</button>
@@ -17395,7 +17396,9 @@ async function _wbmLoadServer(force){
     const { data, error } = await sb.from('work_calendar').select('kind,data').eq('person','__app__').in('kind',_wbmKinds);
     if(error) throw error;
     _wbmRounds=(data||[]).map(r=>_wbmUnpack(r.data)).filter(Boolean).sort((a,b)=>a.round-b.round);
-    _wbmSig=sig; _wbmLoaded=true; return true;
+    _wbmSig=sig; _wbmLoaded=true;
+    _wbhArchiveMissing(_wbmRounds);   // 보관소에 아직 없는 차수만 지문 보관(조용히, 실패해도 무시)
+    return true;
   }catch(e){ console.warn('송장 서버 불러오기 실패', e); toast('서버에서 송장 데이터를 불러오지 못했어요'); return false; }
 }
 async function wbmRefresh(){
@@ -17511,6 +17514,7 @@ async function wbmReadFile(file){
     if(!fresh.length){ alert(`이 파일의 ${parsed.rows.length}행이 모두 이전 차수와 중복이라 새로 등록할 데이터가 없어요.`); return; }
     const rec={round,fileName:file.name,uploadedAt:Date.now(),date:_wbmToday(),sourceRows:parsed.rows.length,skipped,header:parsed.header,rows:fresh};
     if(!await _wbmSaveRound(rec)){ alert('서버에 저장하지 못했어요. 네트워크를 확인하고 다시 올려 주세요.'); wbmRender(); return; }
+    _wbhArchiveRound(rec).catch(e=>console.warn('원송장 보관 실패(무시)',e));   // 쿠팡 반품 원송장 자동 기입용 지문 보관 — 실패해도 업로드는 그대로
     const i=_wbmRounds.findIndex(r=>r.round===round);
     if(i>=0) _wbmRounds[i]=rec; else _wbmRounds.push(rec);
     _wbmRounds.sort((a,b)=>a.round-b.round);
@@ -45711,7 +45715,7 @@ function _cpOpts(type){ return type==='교환' ? [...CP_STATUS,'교환철회'] :
 function _cpIsOpen(r){ return r.status!=='처리완료' && r.status!=='교환철회'; }
 const CP_COLS = [
   {k:'date',h:'접수날짜',cls:'rt-w-m'},{k:'type',h:'구분',cls:'rt-w-s'},{k:'name',h:'고객명',cls:'rt-w-s'},{k:'phone',h:'연락처',cls:'rt-w-m'},
-  {k:'addr',h:'주소',cls:'rt-w-l'},{k:'product',h:'상품명',cls:'rt-w-xl'},{k:'qty',h:'수량',cls:'rt-w-s'},{k:'shipBy',h:'배송비 주체',cls:'rt-w-s'},
+  {k:'addr',h:'주소',cls:'rt-w-l'},{k:'product',h:'상품명',cls:'rt-w-xl'},{k:'qty',h:'수량',cls:'rt-w-s'},{k:'origWb',h:'원송장',cls:'rt-w-m'},{k:'shipBy',h:'배송비 주체',cls:'rt-w-s'},
   {k:'status',h:'처리여부',cls:'rt-w-m'},{k:'note',h:'비고란',cls:'rt-w-l'}
 ];
 const CP_PAGE_SIZE = 50;
@@ -45909,6 +45913,140 @@ function rtPrintGo(){
   catch(e){ console.warn('rtPrint 실패', e); toast('인쇄 창을 열지 못했습니다. 다시 시도해주세요.'); }
 }
 
+// ══════════════════════════════════════════════
+// 📦 원송장 자동 기입 (쿠팡 반품·교환) — 송장파일 취합에 올린 우리 출고 송장에서 (수취인+시도·시군구) 지문을 만들어 두었다가, 쿠팡 건 등록 때 맞춰 기입
+//  · 스마트택배(sweettracker) API 는 '택배사+송장번호'로 배송상태만 알려줄 뿐 주문·고객으로 송장번호를 찾아주지 못해 조회에는 쓰지 않는다(무료 한도 100건 보호).
+//  · 개인정보 보호: 이름·주소 원문은 저장하지 않는다. SHA-256(비밀 salt|이름|시도|시군구) 앞 24자리 지문 → [운송장번호]·발송일만 90일 보관(만료분은 자동 삭제).
+//    salt 는 DB(work_calendar 'wbhsalt')에만 있고 저장소 코드엔 없다. 송장파일 취합의 '당일 삭제'(waybill_rNN)는 그대로 — 이 보관소는 별도 키(wbh_<날짜>_rNN).
+//  · 안전 규칙: 지문이 맞는 송장이 '발송일이 한 날짜뿐'일 때만 기입(같은 날 여러 박스는 모두). 발송일이 여러 날이면(재구매·동명이인 가능) 기입하지 않고 '후보 여러 건' 표시만.
+//    접수일보다 뒤에 나간 송장은 후보에서 제외. 자동 기입 값은 상세·수정 팝업에서 고치거나 비울 수 있다. 보관·조회 실패는 기존 업로드·등록을 막지 않는다.
+//  · 보관은 이 기능이 배포된 뒤 올린 송장부터 쌓인다(과거 송장은 이미 삭제되어 복구 불가).
+// ══════════════════════════════════════════════
+const WBH_PREFIX = 'wbh_', WBH_SALT_KIND = 'wbhsalt', WBH_DAYS = 90;
+let _wbhSaltP = null, _wbhIdxCache = null, _wbhPurged = false, _wbhArchBusy = false;
+function _wbhCutoff8(){ const t = new Date(); t.setDate(t.getDate()-WBH_DAYS); return t.getFullYear()+_cpPad(t.getMonth()+1)+_cpPad(t.getDate()); }
+// ── DB 접근 (테스트 때 이 함수들만 가로채면 실DB 읽기·쓰기가 없다) ──
+async function _wbhDbGetSalt(){
+  const {data,error} = await sb.from('work_calendar').select('data').eq('person','__app__').eq('kind',WBH_SALT_KIND).maybeSingle();
+  if(error) throw error; return data && data.data && data.data.s || '';
+}
+async function _wbhDbPutSalt(s){   // 이미 있으면 건드리지 않음(동시에 두 PC가 만들어도 먼저 만든 값 하나만 남음)
+  const {error} = await sb.from('work_calendar').upsert({ person:'__app__', kind:WBH_SALT_KIND, data:{ s, at:new Date().toISOString() }, updated_at:new Date().toISOString() }, { onConflict:'person,kind', ignoreDuplicates:true });
+  if(error) throw error;
+}
+async function _wbhDbSave(kind, data){
+  const {error} = await sb.from('work_calendar').upsert({ person:'__app__', kind, data, updated_at:new Date().toISOString() }, { onConflict:'person,kind' });
+  if(error) throw error;
+}
+async function _wbhDbExisting(kinds){
+  const out = new Set();
+  const {data,error} = await sb.from('work_calendar').select('kind').eq('person','__app__').in('kind',kinds);
+  if(error) throw error; (data||[]).forEach(r=>out.add(r.kind)); return out;
+}
+async function _wbhDbLoadAll(){   // 최근 90일 보관분 전부 → [{kind,data}]
+  const out = [], cut = WBH_PREFIX+_wbhCutoff8();
+  for(let from=0; ; from+=500){
+    const {data,error} = await sb.from('work_calendar').select('kind,data').eq('person','__app__').like('kind','wbh\\_2%').gte('kind',cut).order('kind').range(from,from+499);
+    if(error) throw error; (data||[]).forEach(r=>out.push(r)); if(!data || data.length<500) break;
+  }
+  return out;
+}
+async function _wbhDbPurge(){   // 90일 지난 보관분만(키 이름의 날짜 기준, 형식이 맞는 것만) 삭제
+  const cut = WBH_PREFIX+_wbhCutoff8();
+  const {data,error} = await sb.from('work_calendar').select('kind').eq('person','__app__').like('kind','wbh\\_2%').lt('kind',cut);
+  if(error || !data || !data.length) return 0;
+  const kinds = data.map(r=>r.kind).filter(k=>/^wbh_\d{8}_r\d\d$/.test(k)); if(!kinds.length) return 0;
+  await sb.from('work_calendar').delete().eq('person','__app__').in('kind',kinds);
+  return kinds.length;
+}
+// ── 지문 ──
+function _wbhSalt(){
+  if(!_wbhSaltP) _wbhSaltP = (async()=>{
+    let s = await _wbhDbGetSalt(); if(s) return s;
+    s = [...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
+    await _wbhDbPutSalt(s); s = await _wbhDbGetSalt();   // 동시 생성 시 먼저 저장된 값을 다시 읽어 사용
+    if(!s) throw new Error('salt'); return s;
+  })().catch(e=>{ _wbhSaltP = null; throw e; });
+  return _wbhSaltP;
+}
+// 이름 + 시도(표기 통일) + 시군구. 주소가 '시도 시군구'로 시작하지 않으면 지문을 만들지 않음(= 기입 안 함)
+function _wbhKey(name, addr){
+  const n = _wbmNameKey(name); if(!n) return '';
+  const a = String(addr==null?'':addr).replace(/^\s*\(?\d{5}\)?\s*/,'');
+  const t = _wbmAddrTokens(a);
+  if(t.length<2 || !_wbmRegionSet.has(t[0])) return '';
+  return n+'|'+t[0]+'|'+t[1];
+}
+async function _wbhHash(salt, name, addr){
+  const k = _wbhKey(name, addr); if(!k) return '';
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt+'|'+k));
+  return [...new Uint8Array(h)].slice(0,12).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+// ── 보관: 송장파일 취합 한 차수(rec) → 'wbh_<날짜>_r<차수>' 한 행 (지문 → 운송장번호들) ──
+async function _wbhArchiveRound(rec){
+  if(!rec || !rec.date || !Array.isArray(rec.rows)) return false;
+  const c = _wbmCols(rec.header||[]); if(c.name<0 || c.wb<0 || c.addr<0) return false;
+  const salt = await _wbhSalt(), m = {}; let n = 0;
+  for(const row of rec.rows){
+    const w = _wbmCellStr(row[c.wb]); if(!w) continue;
+    const h = await _wbhHash(salt, _wbmCellStr(row[c.name]), _wbmCellStr(row[c.addr])); if(!h) continue;
+    (m[h] = m[h] || []); if(!m[h].includes(w)){ m[h].push(w); n++; }
+  }
+  if(!n) return false;
+  await _wbhDbSave(WBH_PREFIX+rec.date.replace(/-/g,'')+'_r'+String(rec.round).padStart(2,'0'), { v:1, d:rec.date, m });
+  _wbhIdxCache = null;
+  if(!_wbhPurged){ _wbhPurged = true; try{ await _wbhDbPurge(); }catch(e){} }
+  return true;
+}
+// 서버에 이미 올라와 있는 차수 중 보관소에 아직 없는 것만 보관(배포 전에 올린 오늘 차수, 다른 PC가 올린 차수 등) — 실패해도 조용히 넘어감
+async function _wbhArchiveMissing(rounds){
+  if(_wbhArchBusy) return; _wbhArchBusy = true;
+  try{
+    const list = (rounds||[]).filter(r=>r && /^\d{4}-\d{2}-\d{2}$/.test(r.date||'') && r.round>=1);
+    if(!list.length) return;
+    const kindOf = r=>WBH_PREFIX+r.date.replace(/-/g,'')+'_r'+String(r.round).padStart(2,'0');
+    const have = await _wbhDbExisting(list.map(kindOf));
+    for(const r of list){ if(!have.has(kindOf(r))) await _wbhArchiveRound(r); }
+  }catch(e){ console.warn('원송장 보관 점검 실패(무시)', e); }
+  finally{ _wbhArchBusy = false; }
+}
+// ── 조회: 지문 → [{w:운송장번호, d:발송일}] (5분 캐시) ──
+async function _wbhIndex(){
+  if(_wbhIdxCache && Date.now()-_wbhIdxCache.at < 5*60*1000) return _wbhIdxCache.map;
+  const rows = await _wbhDbLoadAll(), map = new Map();
+  rows.forEach(r=>{ const d = r.data; if(!d || !d.m || !d.d) return; Object.keys(d.m).forEach(h=>{ let l = map.get(h); if(!l){ l = []; map.set(h,l); } d.m[h].forEach(w=>l.push({ w:String(w), d:d.d })); }); });
+  _wbhIdxCache = { at:Date.now(), map }; return map;
+}
+// 쿠팡 건들에 원송장을 채운다(이미 값이 있는 건은 그대로). 반환 {filled, multi, none, err}
+async function _wbhApply(recs){
+  const res = { filled:0, multi:0, none:0, err:false };
+  const todo = (recs||[]).filter(r=>r && !r.origWb && r.name);
+  if(!todo.length) return res;
+  let salt, idx;
+  try{ salt = await _wbhSalt(); idx = await _wbhIndex(); }catch(e){ console.warn('원송장 조회 실패(무시)', e); res.err = true; return res; }
+  for(const r of todo){
+    let cand = [];
+    for(const a of [r.addr, r.xAddr]){   // 매출관리 통합 주소 → 엑셀 원본 주소 순
+      if(!a) continue;
+      const h = await _wbhHash(salt, r.name, a); if(!h) continue;
+      cand = (idx.get(h)||[]).filter(x=>!r.date || x.d<=r.date);   // 접수일보다 뒤에 나간 송장은 제외
+      if(cand.length) break;
+    }
+    const days = [...new Set(cand.map(x=>x.d))];
+    if(!cand.length){ res.none++; continue; }
+    if(days.length>1){ r.origWbNote = `후보 ${new Set(cand.map(x=>x.w)).size}건 (발송일 ${days.sort().join('·')}) — 직접 확인`; res.multi++; continue; }
+    r.origWb = [...new Set(cand.map(x=>x.w))].join(', '); r.origWbDate = days[0]; r.origWbSrc = 'auto'; delete r.origWbNote; res.filled++;
+  }
+  return res;
+}
+function _cpOrigCell(r){
+  if(r.origWb){
+    const tip = r.origWbSrc==='auto' ? `송장파일 취합에서 자동 기입 (발송일 ${r.origWbDate||''}) — 틀리면 수정 팝업에서 고치세요` : '직접 입력';
+    return `<span title="${_esc(tip)}">${r.origWb.split(/,\s*/).map(_esc).join('<br>')}</span>${r.origWbSrc==='auto'?' <small style="color:var(--tx2);">자동</small>':''}`;
+  }
+  return r.origWbNote ? `<span style="color:var(--tx2);font-size:12px;" title="${_esc(r.origWbNote)}">후보 여러 건</span>` : '';
+}
+
 function _cpPad(n){ return String(n).padStart(2,'0'); }
 function _cpYmd(v){
   if(v==null || v==='') return '';
@@ -46013,7 +46151,7 @@ function _cpFind(id){ return _cpAll.find(x=>x.id===id); }
 function _cpSort(a,b){ return String(b.date||'').localeCompare(String(a.date||'')) || String(b.createdAt||'').localeCompare(String(a.createdAt||'')) || String(b.no||'').localeCompare(String(a.no||'')); }
 function _cpMatchQ(r, q){
   if(!q) return true;
-  return [r.type,r.name,r.phone,r.addr,r.product,r.productCode,r.shipBy,r.status,r.note,r.no,r.orderNo,r.reason].map(x=>String(x||'').toLowerCase()).join(' ').includes(q);
+  return [r.type,r.name,r.phone,r.addr,r.product,r.productCode,r.shipBy,r.status,r.note,r.no,r.orderNo,r.reason,r.origWb].map(x=>String(x||'').toLowerCase()).join(' ').includes(q);
 }
 
 function cpRender(){
@@ -46073,6 +46211,7 @@ function _cpRowHtml(r, canEdit){
     ${ell(r.addr)}
     <td class="rt-l rt-wrapc rt-w-xl">${warn}${_esc(r.product||'')}</td>
     <td class="rt-nw">${_esc(r.qty==null?'':r.qty)}</td>
+    <td class="rt-nw">${_cpOrigCell(r)}</td>
     <td class="rt-nw">${_esc(r.shipBy||'')}</td>
     <td class="rt-nw">${st}</td>
     ${ell(r.note,true)}
@@ -46116,6 +46255,7 @@ function cpOpenView(id){
     + v('고객명',r.name) + v('연락처',r.phone) + v('수량',r.qty)
     + v('주소',r.addr,'rt-v3')
     + v('상품명',(r.product||'') + (r.productCode ? '\n['+r.productCode+']' : ''),'rt-v2') + v('배송비 주체',r.shipBy)
+    + v('원송장', r.origWb ? r.origWb + (r.origWbSrc==='auto' ? `\n(송장파일 취합에서 자동 기입 · 발송일 ${r.origWbDate||''})` : '') : (r.origWbNote||''), 'rt-v3')
     + v('비고란',r.note,'rt-v3')
     + v('접수번호',r.no) + v('주문번호',r.orderNo) + v('쿠팡 접수 경로',r.channel||'')
     + v(r.type==='교환'?'교환 사유':'반품 사유', r.reason||'', 'rt-v3')
@@ -46125,7 +46265,7 @@ function cpOpenView(id){
   openModal('cpViewModal');
 }
 function cpViewToEdit(){ const id = _cpViewId; if(!id) return; closeModal('cpViewModal'); cpOpenModal(id); }
-const CP_FIELDS = { date:'Date', name:'Name', phone:'Phone', addr:'Addr', product:'Product', qty:'Qty', shipBy:'ShipBy', status:'Status', note:'Note' };
+const CP_FIELDS = { date:'Date', name:'Name', phone:'Phone', addr:'Addr', product:'Product', qty:'Qty', origWb:'OrigWb', shipBy:'ShipBy', status:'Status', note:'Note' };
 function cpOpenModal(id){
   if(!_rtCanEdit()){ toast('수정 권한이 없습니다.'); return; }
   const r = _cpFind(id); if(!r) return;
@@ -46148,6 +46288,7 @@ async function cpSave(){
   rec.phone = _cpFmtPhone(rec.phone);
   const o = _cpEditOrig || {}, nm = v=>String(v==null?'':v);
   const patch = {}; Object.keys(rec).forEach(k=>{ if(nm(rec[k])!==nm(o[k])) patch[k] = rec[k]; });
+  if('origWb' in patch){ patch.origWbSrc = patch.origWb ? 'manual' : ''; patch.origWbDate = ''; patch.origWbNote = ''; }   // 손으로 고치면 '자동' 표시를 떼고 후보 안내도 지움
   const btn = document.getElementById('cpSaveBtn');
   _cpSaving = true; btn.disabled = true; btn.textContent = '저장 중…';
   const u = window.__CURRENT_USER || {};
@@ -46201,6 +46342,7 @@ function cpBuildEntry(){
     <td class="rt-w-l">${inp('addr','주소')}</td>
     <td class="rt-w-xl">${inp('product','🔍 상품 검색(코드·이름)',' data-next="cpE_qty" oninput="rtEntryProdInput(this)" onfocus="rtEntryProdInput(this)" onblur="rtEntryProdBlur(this)"')}</td>
     <td class="rt-w-s">${inp('qty','수량',' inputmode="numeric"')}</td>
+    <td class="rt-w-m">${inp('origWb','원송장(자동)')}</td>
     <td class="rt-w-s">${sel('shipBy',['판매자','고객'],'배송비 주체')}</td>
     <td class="rt-w-m">${sel('status',CP_STATUS,'','접수완료')}</td>
     <td class="rt-w-l">${inp('note','비고')}</td>
@@ -46214,7 +46356,7 @@ async function cpEntrySave(){
   const g = k=>(document.getElementById('cpE_'+k)?.value||'').trim();
   const bad = (k, msg)=>{ const el = document.getElementById('cpE_'+k); el?.classList.add('rt-bad'); toast(msg); el?.focus(); };
   document.querySelectorAll('#cpEntry .rt-bad').forEach(x=>x.classList.remove('rt-bad'));
-  if(!['type','name','phone','addr','product','qty','shipBy','note'].some(k=>g(k))) return;   // 빈 줄에서 Enter 는 무시
+  if(!['type','name','phone','addr','product','qty','origWb','shipBy','note'].some(k=>g(k))) return;   // 빈 줄에서 Enter 는 무시
   const date = _rtParseDate(g('date'));
   if(!date){ bad('date','접수날짜를 입력하세요. 예) 1022'); return; }
   if(!g('type')){ bad('type','구분(반품/교환)을 선택하세요.'); return; }
@@ -46225,12 +46367,14 @@ async function cpEntrySave(){
   const full = { id:_pivNewId('cpm'), no:'', type:g('type'), date, name:g('name'), phone:_rtFmtPhone(g('phone')), addr:g('addr'), product:prodTxt,
     productCode: prodTxt ? prodSel.code : '', qty:g('qty'), shipBy:g('shipBy'), status:g('status')||'접수완료', note:g('note'), orderNo:'', reason:'', channel:'수기 입력',
     matched:true, source:'entry', createdBy:u.name||u.username||'', createdAt:now, updatedAt:now, rev:_pivNewId('v') };
+  if(g('origWb')){ full.origWb = g('origWb'); full.origWbSrc = 'manual'; }
   const btn = document.getElementById('cpE_save');
   _cpEntryBusy = true; btn.disabled = true; btn.textContent = '저장 중…';
+  if(!full.origWb){ try{ await _wbhApply([full]); }catch(e){ console.warn('원송장 자동 기입 실패(무시)', e); } }   // 직접 적지 않았으면 송장 보관소에서 자동 기입
   const ok = await _cpInsertNew([full]);
   _cpEntryBusy = false; btn.disabled = false; btn.textContent = '↵ 저장';
   if(!ok){ toast('저장에 실패했습니다. 입력한 내용은 그대로 남아 있으니 다시 Enter 를 눌러주세요.'); return; }
-  ['type','name','phone','addr','product','qty','shipBy','note'].forEach(k=>{ const el = document.getElementById('cpE_'+k); if(el) el.value = ''; });
+  ['type','name','phone','addr','product','qty','origWb','shipBy','note'].forEach(k=>{ const el = document.getElementById('cpE_'+k); if(el) el.value = ''; });
   document.getElementById('cpE_status').value = '접수완료'; pel._prod = { name:'', code:'' }; document.getElementById('cpE_date').value = date;
   const mEl = document.getElementById('cpMonth'); if(mEl && date.slice(0,7)!==mEl.value) mEl.value = date.slice(0,7);
   _cpFlashId = full.id;
@@ -46342,6 +46486,7 @@ async function cpPickFiles(fileList){
     if(rev===null){ rev = []; toast('매출관리 통합 조회에 실패해 엑셀의 주소·상품명을 사용합니다.'); }
   }
   _cpApplyOrders(fresh, rev);
+  const wbh = fresh.length ? await _wbhApply(fresh) : null;   // 원송장 자동 기입(송장 보관소의 지문과 대조) — 실패해도 등록은 그대로
   const suspects = await _cpFindManualSuspects(fresh);   // 수기로 먼저 등록된 같은 건 의심
   const unmatched = fresh.filter(r=>!r.matched);
   const asks = fresh.filter(r=>r.choices && r.choices.length>1);
@@ -46353,6 +46498,7 @@ async function cpPickFiles(fileList){
         </div>`).join('')
     + (fresh.length ? `<div style="font-size:13px;color:var(--tx);margin-top:4px;">매출관리 통합 매칭: <b>${fresh.length-unmatched.length}</b>건 성공${unmatched.length?` · <span style="color:#B45309;">${unmatched.length}건 미매칭 → 엑셀의 주소·상품명으로 등록(⚠ 표시)</span>`:''}</div>` : '')
     + (unmatched.length ? `<div class="piv-hint" style="margin-top:4px;">미매칭 주문번호: ${_esc(unmatched.slice(0,8).map(r=>r.orderNo||'(없음)').join(', '))}${unmatched.length>8?' …':''}</div>` : '');
+  if(wbh) box.innerHTML += `<div style="font-size:13px;color:var(--tx);margin-top:4px;">📦 원송장 자동 기입: <b>${wbh.filled}</b>건${wbh.multi?` · <span style="color:#B45309;">후보가 여러 건이라 비워 둔 ${wbh.multi}건</span>`:''}${wbh.none?` · 송장 보관소에 없음 ${wbh.none}건`:''}${wbh.err?' · <span style="color:#B45309;">송장 보관소를 읽지 못해 기입하지 못했습니다</span>':''}</div>`;
   if(suspects.length){
     box.innerHTML += `<div style="margin-top:10px;padding:10px 12px;border:1px solid #F59E0B;border-radius:10px;background:var(--bg2);">
       <div style="font-size:13.5px;font-weight:700;color:var(--tx);margin-bottom:6px;">⚠ 수기로 먼저 등록된 건과 같은 것으로 보이는 ${suspects.length}건 <span style="font-weight:400;color:var(--tx2);font-size:12px;">(구분·고객명이 같고 접수날짜가 3일 이내)</span></div>
@@ -46423,7 +46569,8 @@ async function _cpDoInsert(){
   for(const x of plan.merge){
     const r = x.row;
     const res = await _rtMutate(x.manual.id, (b)=>({ ...b, no:r.no, orderNo:r.orderNo, reason:r.reason||b.reason||'', channel:r.channel||b.channel||'', linkedExcel:true, matched:r.matched,
-      addr:b.addr||r.addr, product:b.product||r.product, productCode:b.product ? (b.productCode||'') : (r.productCode||''), qty:b.qty||r.qty, shipBy:b.shipBy||r.shipBy, phone:b.phone||r.phone, xAddr:r.xAddr, xProduct:r.xProduct }), 'cp');
+      addr:b.addr||r.addr, product:b.product||r.product, productCode:b.product ? (b.productCode||'') : (r.productCode||''), qty:b.qty||r.qty, shipBy:b.shipBy||r.shipBy, phone:b.phone||r.phone, xAddr:r.xAddr, xProduct:r.xProduct,
+      ...((!b.origWb && r.origWb) ? { origWb:r.origWb, origWbDate:r.origWbDate||'', origWbSrc:r.origWbSrc||'' } : {}) }), 'cp');
     if(res.ok) merged++; else mergeFail++;
   }
   _cpPending = null;
