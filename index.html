@@ -1916,6 +1916,16 @@ html.mob-native #pc-items-wrap{max-height:none!important;}
 .cs2-offline a,.cs2-offent a{color:var(--tx2);text-decoration:underline;cursor:pointer;margin-left:4px;font-weight:400;}
 .cs2-offpay{font-size:11.5px;color:var(--tx);margin-top:2px;}
 .cs2-offnote{font-size:10.5px;line-height:1.4;margin-top:3px;color:var(--tx2);}
+/* 위탁배송 표(주문·거래 / 반품 / 제품): 가로 스크롤 없이 한 화면에 — 최소 폭 제거, 칸 여백 축소, 긴 글(상품명·주소·메모·상계 안내)은 줄바꿈 */
+.cs2-tw .cs-table{min-width:0;width:100%;}
+.cs2-tw .cs-table thead th{padding:9px 6px;}
+.cs2-tw .cs-table tbody td{padding:8px 6px;}
+.cs2-tw .cs-table td.cs-name,.cs2-tw .cs-table td.cs-l{white-space:normal;overflow-wrap:anywhere;word-break:keep-all;}
+.cs2-tw .cs-table td.cs-l[style*="monospace"]{white-space:nowrap;}
+.cs2-tw .cs2-addr{max-width:150px;}
+.cs2-tw .cs-cell-inp{width:78px;}
+.cs2-tw .cs2-offline,.cs2-tw .cs2-offpay,.cs2-tw .cs2-offnote,.cs2-tw .cs2-offent{white-space:normal;}
+.cs-order-table td:nth-last-child(n+2) .cs2-offline a{margin-left:3px;}
 .cs2-offpay b{color:var(--brand);}
 .cs2-offent{font-size:10.5px;color:var(--tx2);margin-top:3px;line-height:1.5;}
 .cs2-p-off{background:rgba(59,130,246,.14);color:#2563EB;}
@@ -41707,7 +41717,7 @@ function csRenderOrders(){
   const setLbl = T==='out' ? (_csShipIncluded(_csSelVendor)?'업체 입금 단가 (도매가+택배비)':'업체 입금 단가') : T==='in' ? '고객 결제금액' : '정산·결제금액';
   const lineHdr = T==='out' ? '<th>제품원가</th><th>도매가</th>' : T==='in' ? '<th>도매가(VAT 포함)</th>' : '<th>원가</th>';
   const miss = '<span class="cs2-pill cs2-p-miss">미입력</span>';
-  let h = `<div class="cs2-tw"><table class="cs-table cs-order-table" style="min-width:1260px;"><thead><tr>
+  let h = `<div class="cs2-tw"><table class="cs-table cs-order-table"><thead><tr>
       <th style="width:70px;text-align:center;">날짜</th>${showV?'<th style="text-align:left;">위탁업체</th>':''}
       <th style="text-align:left;">고객명</th><th style="text-align:left;">연락처</th><th style="text-align:left;">주소</th>
       <th style="text-align:left;min-width:150px;">상품명</th><th>수량</th>${lineHdr}
@@ -42044,7 +42054,7 @@ function csRenderReturns(){
   const warn = _csRetOK ? '' : `<div class="cs-empty" style="padding:12px;color:var(--red-600);">⚠️ 반품 데이터를 불러오지 못했습니다. 새로고침 후 다시 확인하세요. (이 상태에서는 반품 저장이 막혀 있습니다)</div>`;
   if(!list.length){ card.innerHTML = warn + `<div class="cs-empty">${_csReturns.length?'조건에 맞는 반품이 없습니다.':'접수된 반품이 없습니다. <b>[＋ 반품 접수]</b> 또는 주문·거래 리스트의 <b>↩️</b> 버튼으로 접수하세요.'}</div>`; return; }
   const showV = _csSelVendor==='ALL';
-  let h = warn + `<div class="cs2-tw"><table class="cs-table" style="min-width:1040px;"><thead><tr>
+  let h = warn + `<div class="cs2-tw"><table class="cs-table"><thead><tr>
     <th style="width:70px;text-align:center;">접수일</th>${showV?'<th style="text-align:left;">위탁업체</th>':''}<th style="text-align:left;">주문 (날짜 · 고객)</th><th style="text-align:left;min-width:170px;">반품 제품</th>
     <th>사유</th><th>반품 상품금액</th><th>반품비</th><th>환불해줄 금액</th><th style="min-width:150px;">환불 처리</th><th style="text-align:left;">메모</th><th style="width:60px;text-align:center;">관리</th></tr></thead><tbody>`;
   list.forEach(r=>{
