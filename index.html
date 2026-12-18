@@ -1915,6 +1915,8 @@ html.mob-native #pc-items-wrap{max-height:none!important;}
 :root[data-theme="dark"] .cs2-offline{color:#FBBF24;}
 .cs2-offline a,.cs2-offent a{color:var(--tx2);text-decoration:underline;cursor:pointer;margin-left:4px;font-weight:400;}
 .cs2-offpay{font-size:11.5px;color:var(--tx);margin-top:2px;}
+.cs2-offwarn{font-size:11px;line-height:1.4;margin-top:5px;padding:4px 6px;border-radius:6px;background:var(--amber-100);color:var(--amber-700);font-weight:600;text-align:left;}
+.cs2-offwarn a{text-decoration:underline;cursor:pointer;font-weight:800;margin-left:3px;}
 .cs2-offpay b{color:var(--brand);}
 .cs2-offent{font-size:10.5px;color:var(--tx2);margin-top:3px;line-height:1.5;}
 .cs2-p-off{background:rgba(59,130,246,.14);color:#2563EB;}
@@ -41717,7 +41719,7 @@ function csRenderOrders(){
       h += `<td class="cs-name">${_csEsc(it.productName||'')}${it.productCode?`<span style="font-weight:400;color:var(--tx2);font-size:11px;font-family:ui-monospace,monospace;"> (${_csEsc(it.productCode)})</span>`:''}</td><td>${it.qty||0}</td>`;
       h += (T==='out' ? `<td>${_csWon(lineCost)}</td><td>${_csWon(lineSup)}</td>` : `<td>${_csWon(lineCost)}</td>`);
       if(i===0){
-        h += `<td ${rs}><input type="number" min="0" class="cs-cell-inp ${m.has?'':'cs-empty-hint'}" value="${o.settlement||''}" placeholder="입력" oninput="csOnSettle('${_csEsc(o.id)}',this.value)" onchange="csSaveOrders()">${auto?`<span class="cs2-auto">${inc?'도매가+택배비 자동':'도매가 자동'}</span>`:''}${_csOrderOffHtml(o, ot)}</td>
+        h += `<td ${rs}><input type="number" min="0" class="cs-cell-inp ${m.has?'':'cs-empty-hint'}" value="${o.settlement||''}" placeholder="입력" oninput="csOnSettle('${_csEsc(o.id)}',this.value)" onchange="csSettleCommit('${_csEsc(o.id)}',this)">${auto?`<span class="cs2-auto">${inc?'도매가+택배비 자동':'도매가 자동'}</span>`:''}${_csOrderOffHtml(o, ot)}</td>
           <td ${rs}><input type="number" min="0" class="cs-cell-inp ${(o.shipping||0)?'':'cs-empty-hint'}" value="${o.shipping||''}" placeholder="입력" oninput="csOnShip('${_csEsc(o.id)}',this.value)" onchange="csSaveOrders()"></td>
           <td ${rs} id="csMargin_${_csEsc(o.id)}" class="${m.margin==null?'':(m.margin>=0?'cs-pos':'cs-neg')}" style="font-weight:700;"${_csMarginTitle(m)}>${_csMarginHtml(m)}</td>
           <td ${rs} id="csRate_${_csEsc(o.id)}" class="${m.rate==null?'':(m.rate>=0?'cs-pos':'cs-neg')}" style="font-weight:700;">${m.rate==null?'—':m.rate.toFixed(1)+'%'}</td>
@@ -41735,8 +41737,34 @@ function csOnShip(id, val){
 }
 function csOnSettle(id, val){
   const o = _csOrders.find(x=>x.id===id); if(!o) return;
-  o.settlement = Math.max(0, Math.round(Number(val)||0));
+  const v = Math.max(0, Math.round(Number(val)||0));
+  if(v < _csOrderOffset(id)) return;   // 이미 적용된 환불 상계보다 작은 값은 반영하지 않음(타이핑 중간값 포함) — 입력을 마치면 csSettleCommit 이 안내하고 되돌림
+  o.settlement = v;
   csRecomputeRow(o); csRenderSummary(); csRenderVHead();
+}
+// 업체 입금 단가 입력을 마칠 때: 환불 상계가 적용된 주문의 입금 단가는 '상계 전 금액(도매가)'이어야 한다(상계는 화면에서 자동으로 빼서 '실제 입금받을 금액'으로 보여줌).
+//  상계 금액보다 작게 적으면(예: 상계 100,000 인데 입금 단가 20,000) 입금액·마진·세금계산서 금액이 이중으로 줄어드니 저장하지 않고 되돌린다.
+function csSettleCommit(id, el){
+  const o = _csOrders.find(x=>x.id===id); if(!o) return;
+  const applied = _csOrderOffset(id);
+  if(applied>0 && Math.round(Number(el.value)||0) < applied){
+    el.value = o.settlement || '';
+    toast(`이 주문에는 환불 상계 −${_csWon(applied)}이 적용돼 있어요. 업체 입금 단가에는 상계 전 금액(도매가)을 그대로 두세요. 상계는 자동으로 빼서 '실제 입금받을 금액'으로 보여줍니다.`);
+    return;
+  }
+  csSaveOrders();
+}
+// [도매가로 맞추기] — 상계가 적용된 주문의 입금 단가가 도매가보다 낮게 입력돼 있을 때, 사용자가 누르면 도매가(리노우는 +택배비)로 되돌린다
+async function csSettleToSupply(oid){
+  const o = _csOrders.find(x=>x.id===oid); if(!o) return;
+  const sup = Math.round(_csOrderSupply(o) + (_csShipIncluded(o.vendorId) ? (o.shipping||0) : 0));
+  if(!(sup>0)){ toast('이 주문의 도매가를 알 수 없어 맞출 수 없습니다. 입금 단가를 직접 입력해 주세요.'); return; }
+  const ap = _csOrderOffset(oid);
+  if(!confirm(`이 주문의 업체 입금 단가를 ${_csWon(o.settlement||0)} → ${_csWon(sup)}(도매가)로 바꿀까요?\n\n환불 상계 −${_csWon(ap)}은 그대로 두고, 실제 입금받을 금액은 ${_csWon(Math.max(0,sup-ap))}으로 표시됩니다.`)) return;
+  o.settlement = sup;
+  await csSaveOrders();
+  csRenderOrders(); csRenderVHead(); try{ csRenderAnalysis(); }catch(e){}
+  toast(`업체 입금 단가를 ${_csWon(sup)}으로 맞췄습니다.`);
 }
 function csRecomputeRow(o){
   const m = _csOrderMargin(o);
@@ -41854,7 +41882,10 @@ function _csOrderOffHtml(o, ot){
   if(L.length){
     const tot = L.reduce((s,x)=>s+x.f.amount,0), pay = Math.max(0,(o.settlement||0)-tot);
     return L.map(x=>`<div class="cs2-offline" title="${_csEsc(x.r.date||'')} 접수 반품 (${_csEsc(x.r.customer||'')})의 환불금을 이 주문 입금액에서 뺍니다">🔁 상계 −${_csWon(x.f.amount)}<a onclick="csOffCancel('${_csEsc(x.r.id)}','${_csEsc(o.id)}','${_csEsc(x.f.date||'')}',${x.f.amount})" title="이 상계를 취소합니다 (환불금이 다시 '상계 대기'로 돌아갑니다)">취소</a></div>`).join('')
-      + `<div class="cs2-offpay">실제 입금받을 금액 <b>${_csWon(pay)}</b></div>`;
+      + `<div class="cs2-offpay">실제 입금받을 금액 <b>${_csWon(pay)}</b></div>`
+      + (() => { const sup = Math.round(_csOrderSupply(o) + (_csShipIncluded(o.vendorId) ? (o.shipping||0) : 0));
+          return (sup>0 && (o.settlement||0) < sup)
+            ? `<div class="cs2-offwarn">⚠️ 입금 단가가 도매가(${_csWon(sup)})보다 낮아요. 상계는 자동으로 빼니 입금 단가는 <b>상계 전 금액</b>이어야 해요. <a onclick="csSettleToSupply('${_csEsc(o.id)}')">${_csWon(sup)}으로 맞추기</a></div>` : ''; })();
   }
   const mx = _csOffMax(o);
   return mx>0 ? `<div><button class="cs2-offbtn" onclick="csOpenOffModal('${_csEsc(o.vendorId)}','${_csEsc(o.id)}')" title="대기 중인 환불금을 이 주문의 입금액에서 뺍니다">🔁 환불 상계 (최대 −${_csWon(mx)})</button></div>` : '';
