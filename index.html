@@ -45922,7 +45922,8 @@ function rtPrintGo(){
 //    접수일보다 뒤에 나간 송장은 후보에서 제외. 자동 기입 값은 상세·수정 팝업에서 고치거나 비울 수 있다. 보관·조회 실패는 기존 업로드·등록을 막지 않는다.
 //  · 보관은 이 기능이 배포된 뒤 올린 송장부터 쌓인다(과거 송장은 이미 삭제되어 복구 불가).
 // ══════════════════════════════════════════════
-const WBH_PREFIX = 'wbh_', WBH_SALT_KIND = 'wbhsalt', WBH_DAYS = 90;
+//  지문 규칙 버전(WBH_VER): 규칙을 바꾸면 올려서, 옛 버전으로 보관된 차수가 서버에 남아 있으면 새 규칙으로 다시 보관한다. (v2: 세종·붙여 쓴 시군구)
+const WBH_PREFIX = 'wbh_', WBH_SALT_KIND = 'wbhsalt', WBH_DAYS = 90, WBH_VER = 2;
 let _wbhSaltP = null, _wbhIdxCache = null, _wbhPurged = false, _wbhArchBusy = false;
 function _wbhCutoff8(){ const t = new Date(); t.setDate(t.getDate()-WBH_DAYS); return t.getFullYear()+_cpPad(t.getMonth()+1)+_cpPad(t.getDate()); }
 // ── DB 접근 (테스트 때 이 함수들만 가로채면 실DB 읽기·쓰기가 없다) ──
@@ -45940,8 +45941,8 @@ async function _wbhDbSave(kind, data){
 }
 async function _wbhDbExisting(kinds){
   const out = new Set();
-  const {data,error} = await sb.from('work_calendar').select('kind').eq('person','__app__').in('kind',kinds);
-  if(error) throw error; (data||[]).forEach(r=>out.add(r.kind)); return out;
+  const {data,error} = await sb.from('work_calendar').select('kind,ver:data->>v').eq('person','__app__').in('kind',kinds);
+  if(error) throw error; (data||[]).forEach(r=>{ if(Number(r.ver)>=WBH_VER) out.add(r.kind); }); return out;   // 현재 규칙 버전으로 보관된 것만 '있음'
 }
 async function _wbhDbLoadAll(){   // 최근 90일 보관분 전부 → [{kind,data}]
   const out = [], cut = WBH_PREFIX+_wbhCutoff8();
@@ -45974,8 +45975,14 @@ function _wbhKey(name, addr){
   const n = _wbmNameKey(name); if(!n) return '';
   const a = String(addr==null?'':addr).replace(/^\s*\(?\d{5}\)?\s*/,'');
   const t = _wbmAddrTokens(a);
-  if(t.length<2 || !_wbmRegionSet.has(t[0])) return '';
-  return n+'|'+t[0]+'|'+t[1];
+  if(!t.length) return '';
+  if(/^세종/.test(t[0])) t[0] = '세종';   // 세종특별자치시·세종특별시·세종시·세종 → 한 가지로
+  if(!_wbmRegionSet.has(t[0])) return '';
+  // 세종은 시군구 단계가 없다(바로 읍면동·도로명) — 택배 송장(지번·법정동)과 쿠팡 주소(도로명)가 둘째 칸에서 서로 달라지므로 이름+세종만으로 지문
+  if(t[0]==='세종') return n+'|세종';
+  if(t.length<2) return '';
+  const m = t[1].match(/^(.+?[시군구])/);   // '성남시분당구'처럼 붙여 쓴 표기도 '성남시'로
+  return n+'|'+t[0]+'|'+(m ? m[1] : t[1]);
 }
 async function _wbhHash(salt, name, addr){
   const k = _wbhKey(name, addr); if(!k) return '';
@@ -45993,7 +46000,7 @@ async function _wbhArchiveRound(rec){
     (m[h] = m[h] || []); if(!m[h].includes(w)){ m[h].push(w); n++; }
   }
   if(!n) return false;
-  await _wbhDbSave(WBH_PREFIX+rec.date.replace(/-/g,'')+'_r'+String(rec.round).padStart(2,'0'), { v:1, d:rec.date, m });
+  await _wbhDbSave(WBH_PREFIX+rec.date.replace(/-/g,'')+'_r'+String(rec.round).padStart(2,'0'), { v:WBH_VER, d:rec.date, m });
   _wbhIdxCache = null;
   if(!_wbhPurged){ _wbhPurged = true; try{ await _wbhDbPurge(); }catch(e){} }
   return true;
