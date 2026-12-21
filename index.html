@@ -1855,6 +1855,10 @@ html.mob-native #pc-items-wrap{max-height:none!important;}
 .cs2-contact-memo{margin-top:4px;white-space:pre-wrap;color:var(--tx2);line-height:1.55;max-height:5.4em;overflow:auto;}
 .cs2-contact-row + .cs2-contact-memo{border-top:1px dashed var(--bd);padding-top:5px;}
 .cs2-contact-empty{color:var(--tx2);}
+.cs2-omwrap{display:flex;flex-wrap:wrap;gap:6px;}
+.cs2-om{display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border:1px solid var(--bd);border-radius:999px;background:var(--bg);color:var(--tx2);font-size:12px;cursor:pointer;user-select:none;}
+.cs2-om.on{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600;}
+.cs2-om-tag{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--bg);border:1px solid var(--bd);font-size:11px;font-weight:600;margin-right:4px;}
 .cs2-contact a{color:var(--brand);cursor:pointer;font-weight:600;}
 .cs2-tag{display:inline-block;padding:1px 9px;border-radius:10px;font-size:11px;font-weight:700;}
 .cs2-t-out{background:rgba(245,158,11,.16);color:#B45309;}
@@ -6343,6 +6347,9 @@ html.mob-native .lcr-det-val{font-size:15px;}
         <div><div class="pc-lbl">담당자 이름</div><input type="text" id="csVManager" class="pc-inp" placeholder="예: 홍길동 팀장" autocomplete="off"/></div>
         <div><div class="pc-lbl">전화번호</div><input type="text" id="csVPhone" class="pc-inp" placeholder="010-0000-0000" autocomplete="off"/></div>
       </div>
+      <div><div class="pc-lbl">발주 방법 <span style="font-weight:400;color:var(--tx2);">— 해당되는 방법을 모두 선택 (여러 개 가능)</span></div>
+        <div id="csVOrdMethods" class="cs2-omwrap"></div>
+        <textarea id="csVOrdDetail" class="pc-inp" rows="3" style="resize:vertical;line-height:1.5;margin-top:6px;" placeholder="발주 방법 상세 — 예: 카톡 채널 '○○물류'로 매일 오전 10시까지 발주서 엑셀 전송 / 이메일 order@abc.com 으로 제목에 [발주] 기재 / 급한 건은 담당자에게 전화"></textarea></div>
       <div><div class="pc-lbl">위탁 관련 내용 <span style="font-weight:400;color:var(--tx2);">— 계약·정산 방식, 주의사항 등 (여러 줄 입력 가능)</span></div><textarea id="csVMemo" class="pc-inp" rows="4" style="resize:vertical;line-height:1.5;" placeholder="예: 매월 말일 정산, 출고는 오전 11시 마감, 반품은 담당자에게 먼저 연락"></textarea></div>
     </div>
     <div class="pc-lbl" style="margin:16px 0 6px;">거래 유형 <span style="font-weight:400;color:var(--tx2);">— 유형에 따라 제품 칸·주문 입력·마진 계산·엑셀 양식이 달라집니다</span></div>
@@ -41383,7 +41390,7 @@ function csRenderVendorChips(){
       const np = _csProducts.filter(p=>p.vendorId===v.id).length;
       return `<div class="cs2-vi ${_csSelVendor===v.id?'on':''}" onclick="csSelectVendor('${v.id}')">
         <span class="cs2-dot" style="background:${_csVColor(v.id)}"></span>
-        <span class="cs2-nm">${_csEsc(v.name)}${_csTypeGuessed(v)?'<i class="cs2-guess" title="거래 유형을 아직 지정하지 않아 자동으로 추정했습니다. ✏️에서 유형을 지정·저장하세요.">?</i>':''}<span class="cs2-sub">이번달 ${vm.length}건 · 제품 ${np}</span></span>
+        <span class="cs2-nm">${_csEsc(v.name)}${_csTypeGuessed(v)?'<i class="cs2-guess" title="거래 유형을 아직 지정하지 않아 자동으로 추정했습니다. ✏️에서 유형을 지정·저장하세요.">?</i>':''}<span class="cs2-sub">이번달 ${vm.length}건 · 제품 ${np}</span>${(v.manager||_csOrdMethods(v).length)?`<span class="cs2-sub" title="담당자·발주 방법">${v.manager?'👤 '+_csEsc(v.manager):''}${_csOrdMethods(v).length?' '+_csOrdMethods(v).map(m=>m.ic).join(''):''}</span>`:''}</span>
         <span class="cs2-amt">${vm.length?_csAmtS(vm.reduce((s,o)=>s+(o.vatTotal||0),0)):''}</span>
         <button class="cs2-ed" title="유형·정보 수정" onclick="event.stopPropagation();csOpenVendorModal('${v.id}')">✏️</button>
       </div>`;
@@ -41402,10 +41409,29 @@ function _csUpdateRinoBtn(){
   if(btn) btn.style.display = (_csSelVendor!=='ALL' && _csVendorName(_csSelVendor)==='리노우') ? '' : 'none';
 }
 // 선택한 위탁업체의 담당자·전화번호·위탁 관련 내용(memo) 표시 줄
+// 발주 방법 종류(여러 개 선택) — 업체별 v.orderMethods(키 배열) + v.orderDetail(상세 글)
+const _CS_ORD_METHODS = [
+  {k:'kakao',  ic:'💬', nm:'카카오톡'},
+  {k:'messenger', ic:'📨', nm:'메신저(라인·텔레그램 등)'},
+  {k:'email',  ic:'✉️', nm:'이메일'},
+  {k:'phone',  ic:'📞', nm:'전화'},
+  {k:'sms',    ic:'📱', nm:'문자'},
+  {k:'fax',    ic:'📠', nm:'팩스'},
+  {k:'site',   ic:'🌐', nm:'업체 사이트·관리자 페이지'},
+  {k:'file',   ic:'📎', nm:'엑셀·파일 전달'},
+  {k:'etc',    ic:'➕', nm:'기타'}
+];
+function _csOrdMethods(v){ return (Array.isArray(v&&v.orderMethods)?v.orderMethods:[]).map(k=>_CS_ORD_METHODS.find(m=>m.k===k)).filter(Boolean); }
 function _csContactHtml(v){
-  const has = v.manager || v.phone || v.memo;
-  if(!has) return `<div class="cs2-contact cs2-contact-empty">👤 담당자·전화번호·위탁 관련 내용이 아직 없습니다 — <a onclick="csOpenVendorModal('${v.id}')">✏️ 편집</a>에서 입력하세요</div>`;
-  return `<div class="cs2-contact">${(v.manager||v.phone)?`<div class="cs2-contact-row">${v.manager?`<span>👤 <b>${_csEsc(v.manager)}</b></span>`:""}${v.phone?`<span>📞 <b>${_csEsc(v.phone)}</b></span>`:""}</div>`:""}${v.memo?`<div class="cs2-contact-memo">📝 ${_csEsc(v.memo)}</div>`:""}</div>`;
+  const om = _csOrdMethods(v);
+  const has = v.manager || v.phone || v.memo || om.length || v.orderDetail;
+  if(!has) return `<div class="cs2-contact cs2-contact-empty">👤 담당자·연락처·발주 방법·위탁 관련 내용이 아직 없습니다 — <a onclick="csOpenVendorModal('${v.id}')">✏️ 편집</a>에서 입력하세요</div>`;
+  return `<div class="cs2-contact">${(v.manager||v.phone)?`<div class="cs2-contact-row">${v.manager?`<span>👤 <b>${_csEsc(v.manager)}</b></span>`:""}${v.phone?`<span>📞 <b>${_csEsc(v.phone)}</b></span>`:""}</div>`:""}${(om.length||v.orderDetail)?`<div class="cs2-contact-memo" style="color:var(--tx);">🛒 <b>발주</b> ${om.map(m=>`<span class="cs2-om-tag">${m.ic} ${_csEsc(m.nm)}</span>`).join('')}${v.orderDetail?`<div style="color:var(--tx2);margin-top:3px;">${_csEsc(v.orderDetail)}</div>`:''}</div>`:""}${v.memo?`<div class="cs2-contact-memo">📝 ${_csEsc(v.memo)}</div>`:""}</div>`;
+}
+function csToggleOrdMethod(k){ const el=document.querySelector('#csVOrdMethods [data-k="'+k+'"]'); if(el) el.classList.toggle('on'); }
+function _csRenderOrdMethodPicker(sel){
+  const w = document.getElementById('csVOrdMethods'); if(!w) return;
+  w.innerHTML = _CS_ORD_METHODS.map(m=>`<span class="cs2-om${(sel||[]).includes(m.k)?' on':''}" data-k="${m.k}" onclick="csToggleOrdMethod('${m.k}')">${m.ic} ${_csEsc(m.nm)}</span>`).join('');
 }
 function csRenderVHead(){
   _csUpdateRinoBtn();
@@ -41441,6 +41467,8 @@ function csOpenVendorModal(id){
   document.getElementById('csVMemo').value = v?v.memo||'':'';
   document.getElementById('csVManager').value = v?v.manager||'':'';
   document.getElementById('csVPhone').value = v?v.phone||'':'';
+  _csRenderOrdMethodPicker(v ? v.orderMethods : []);
+  document.getElementById('csVOrdDetail').value = v?v.orderDetail||'':'';
   document.getElementById('csVRetFee').value = v ? (v.returnFee||'') : '';
   document.getElementById('csVRefMode').value = (v && v.refundMode==='offset') ? 'offset' : 'cash';
   document.getElementById('csVDelBtn').style.display = v ? '' : 'none';
@@ -41464,6 +41492,8 @@ async function csConfirmVendor(){
   const memo = (document.getElementById('csVMemo').value||'').trim();   // 위탁 관련 내용(기존 memo 필드 그대로 사용)
   const manager = (document.getElementById('csVManager').value||'').trim();
   const phone = (document.getElementById('csVPhone').value||'').trim();
+  const orderMethods = Array.from(document.querySelectorAll('#csVOrdMethods .cs2-om.on')).map(e=>e.dataset.k);
+  const orderDetail = (document.getElementById('csVOrdDetail').value||'').trim();
   const shipFee = Math.max(0, Math.round(Number(document.getElementById('csVShipFee').value)||0));
   const custShip = Math.max(0, Math.round(Number(document.getElementById('csVCustShip').value)||0));
   const returnFee = Math.max(0, Math.round(Number(document.getElementById('csVRetFee').value)||0));
@@ -41471,12 +41501,12 @@ async function csConfirmVendor(){
   if(_csVendors.some(v=>v.name===name && v.id!==_csEditVendorId)){ toast('이미 있는 위탁업체명입니다.'); return; }
   if(_csEditVendorId){
     const v = _csVendors.find(x=>x.id===_csEditVendorId);
-    if(v){ v.name=name; v.memo=memo; v.manager=manager; v.phone=phone; v.shipFee=shipFee; v.type=_csVTypeSel; v.custShip=custShip; v.returnFee=returnFee; v.refundMode=refundMode;
+    if(v){ v.name=name; v.memo=memo; v.manager=manager; v.phone=phone; v.orderMethods=orderMethods; v.orderDetail=orderDetail; v.shipFee=shipFee; v.type=_csVTypeSel; v.custShip=custShip; v.returnFee=returnFee; v.refundMode=refundMode;
       _csProducts.forEach(p=>{ if(p.vendorId===v.id) p.vendor=name; });   // 표시용 동기화
       await cloudKvSave('consign_products', _csProducts);
     }
   } else {
-    const vd = { id:_csId(), name, memo, manager, phone, shipFee, type:_csVTypeSel, custShip, returnFee, refundMode };
+    const vd = { id:_csId(), name, memo, manager, phone, orderMethods, orderDetail, shipFee, type:_csVTypeSel, custShip, returnFee, refundMode };
     _csVendors.push(vd);
     _csSelVendor = vd.id;
   }
