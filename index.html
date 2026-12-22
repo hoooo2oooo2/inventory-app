@@ -1422,6 +1422,13 @@ html.mob-native .sim-in{font-size:16px;height:46px;}
 #page-revenue .rev-up-icon{font-size:24px;margin-bottom:4px;}
 #page-revenue .rev-up-hint{font-size:10px;color:var(--tx2);}
 #page-revenue .rev-up-done{font-size:11px;color:var(--emerald-600);font-weight:600;}
+#page-revenue .rev-up-slot.done.bad{border-color:var(--red-600);background:transparent;}
+#page-revenue .rev-up-slot.bad .rev-up-done,#page-revenue .rev-up-st.bad{color:var(--red-600);}
+#page-revenue .rev-up-st{font-size:11px;font-weight:600;color:var(--tx2);margin-top:4px;word-break:keep-all;}
+#page-revenue .rev-up-miss{border:1px solid var(--red-600);border-radius:12px;background:var(--bg);margin:12px 0;}
+#page-revenue .rev-up-miss-h{padding:10px 14px;font-size:12px;font-weight:600;color:var(--red-600);}
+#page-revenue .rev-up-miss-r{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 14px;border-top:0.5px solid var(--bd);font-size:12px;color:var(--tx);}
+#page-revenue .rev-up-miss-t{flex:1 1 240px;min-width:0;word-break:break-all;}
 #page-revenue .rev-up-remove{position:absolute;top:6px;right:8px;font-size:14px;color:var(--tx2);cursor:pointer;line-height:1;}
 #page-revenue .rev-up-gear{position:absolute;top:6px;left:8px;font-size:13px;color:var(--tx2);cursor:pointer;line-height:1;opacity:.6;}
 #page-revenue .rev-up-gear:hover{opacity:1;color:var(--pr);}
@@ -8216,8 +8223,9 @@ html.mob-native .lcr-det-val{font-size:15px;}
         </div>
       </div>
       <div class="rev-up-grid" id="revUpGrid"></div>
+      <div id="revUpMissing"></div>
       <div style="background:var(--prl);border-radius:10px;padding:10px 14px;font-size:11px;color:var(--blue-info);">
-        ℹ️ 백데이터에 없는 상품이 포함된 경우 업로드 후 팝업으로 안내됩니다.
+        ℹ️ 파일을 넣으면 바로 검사합니다. 백데이터에 없는 상품은 이 화면에서 등록할 수 있습니다.
       </div>
       <button class="rev-submit" onclick="submitRevUpload()">선택한 파일 업로드</button>
     </div>
@@ -24179,7 +24187,7 @@ function _renderRevCurrentPage(){
   if(_revPage==='summary')  renderRevSummary();
   if(_revPage==='monthly')  renderRevMonthly();
   if(_revPage==='backdata'){ renderBdTable(); renderShipTable(); }
-  if(_revPage==='upload')   renderRevUpSlots();
+  if(_revPage==='upload'){ renderRevUpSlots(); revUpCheckAll(); }
   if(_revPage==='adcenter') renderAdCenter();
   if(_revPage==='unified')  renderUnifiedTable();
   if(_revPage==='prodno')   renderProdNoPage();
@@ -32829,6 +32837,7 @@ async function saveBdModal(){
     addHistory({menu:'매출관리',type:'edit',code,name,desc:editKey?'백데이터 수정':'백데이터 등록',before:'-',after:editKey?'수정':'등록',user:'수동'});
     closeModal('bdModal');
     renderBdTable();
+    if(_revPage==='upload') revUpCheckAll();
   } catch(e){
     alert('저장 실패: '+e.message);
   } finally {
@@ -33387,18 +33396,153 @@ function renderRevUpSlots(){
   grid.innerHTML = REV_CHANNELS.map(ch=>{
     const f = _revUpFiles[ch];
     const safeId = ch.replace(/[^a-zA-Z0-9가-힣]/g,'_');
-    return `<div class="rev-up-slot${f?' done':''}" id="revSlot-${safeId}"
+    const c = f && _revChk[ch] && _revChk[ch].file===f ? _revChk[ch] : null;
+    const bad = !!c && (c.state==='missing'||c.state==='error');
+    const st = !c ? '' : c.state==='checking' ? '검사 중...'
+      : c.state==='error' ? escAttr(c.msg)
+      : c.state==='missing' ? `⛔ 신규코드 ${c.missing.length}건 (정상 ${c.count}건)`
+      : c.count ? `정상 ${c.count.toLocaleString()}건` : '데이터 없음';
+    return `<div class="rev-up-slot${f?' done':''}${bad?' bad':''}" id="revSlot-${safeId}"
       ondragover="event.preventDefault();document.getElementById('revSlot-${safeId}')?.classList.add('drag-over')"
       ondragleave="document.getElementById('revSlot-${safeId}')?.classList.remove('drag-over')"
       ondrop="revDrop(event,'${ch}')"
       onclick="document.getElementById('revFileInp-${safeId}')?.click()">
       <span class="rev-up-gear" title="가져올 열 설정" onclick="event.stopPropagation();openColMapModal('${ch}')">⚙</span>
       ${f
-        ?`<div class="rev-up-icon">✅</div><div class="rev-up-ch">${ch}</div><div class="rev-up-done" style="word-break:break-all;">${f.name}</div><span class="rev-up-remove" onclick="event.stopPropagation();removeRevFile('${ch}')">✕</span>`
+        ?`<div class="rev-up-icon">${bad?'⛔':'✅'}</div><div class="rev-up-ch">${ch}</div><div class="rev-up-done" style="word-break:break-all;">${escAttr(f.name)}</div><div class="rev-up-st${bad?' bad':''}">${st}</div><span class="rev-up-remove" onclick="event.stopPropagation();removeRevFile('${ch}')">✕</span>`
         :`<div class="rev-up-icon">📂</div><div class="rev-up-ch">${ch}</div><div class="rev-up-hint">클릭 또는 드래그</div>`}
       <input type="file" accept=".xlsx,.xls,.csv" style="display:none;" id="revFileInp-${safeId}" onchange="revFileSelected(event,'${ch}')">
     </div>`;
   }).join('');
+  renderRevUpMissing();
+}
+
+// ── 파일을 넣는 즉시 검사(읽기 전용) — 저장은 업로드 버튼에서만 ──
+const _revChk = {};          // 판매처 → {file, state:'checking'|'ok'|'missing'|'error', count, missing, msg}
+let _revBdFresh = null;      // 진행 중인 백데이터 재조회(중복 호출 방지)
+// 백데이터 최신본 조회. 한 페이지라도 실패하면 기존 데이터를 바꾸지 않고 예외
+function _revUpFetchBd(){
+  if(_revBdFresh) return _revBdFresh;
+  _revBdFresh=(async()=>{
+    let all=[];
+    for(let from=0;;from+=1000){
+      const {data,error}=await sb.from('backdata').select('*').order('code').order('id').range(from,from+999);
+      if(error) throw new Error('백데이터 조회 실패: '+error.message);
+      all=all.concat(data||[]);
+      if(!data || data.length<1000) break;
+    }
+    if(!all.length) throw new Error('백데이터를 먼저 확인해주세요.');
+    _bdData=all.map(r=>({ id:r.id, code:r.code, supplier:r.supplier||'', type:r.item_type||'', name:r.name||'',
+      price:r.price!=null?Number(r.price):null, ..._bdSplitAliasCodes(r.alias_codes),
+      comboItems:Array.isArray(r.combo_items)?r.combo_items:null }));
+    _bdLoaded=true;
+  })().finally(()=>{ _revBdFresh=null; });
+  return _revBdFresh;
+}
+async function revUpCheck(ch){
+  const file=_revUpFiles[ch]; if(!file) return;
+  const c=_revChk[ch]={file, state:'checking', count:0, missing:[], msg:''};
+  renderRevUpSlots();
+  try{
+    if(!_bdLoaded) await _revUpFetchBd();
+    const {rows, missing}=await parseChannelFile(file, ch);
+    c.count=rows.length; c.missing=missing; c.state=missing.length?'missing':'ok';
+  }catch(e){
+    c.state='error'; c.msg='⚠️ 검사 실패: '+((e&&e.message)||'파일을 읽지 못함')+' — 수정한 파일이면 다시 넣어주세요';
+  }
+  if(_revChk[ch]===c && _revUpFiles[ch]===file) renderRevUpSlots();
+}
+function revUpCheckAll(){ Object.keys(_revUpFiles).forEach(revUpCheck); }
+
+// 판매처 전체의 신규코드를 상품 단위로 묶음
+function _revUpMissingList(){
+  const map=new Map();
+  Object.entries(_revUpFiles).forEach(([ch,file])=>{
+    const c=_revChk[ch]; if(!c || c.file!==file) return;
+    c.missing.forEach(m=>{
+      const code=m.rawCode||'', name=m.rawName||'';
+      const byName=!code || SHARED_BD_CODES.has(code.toLowerCase()) || !!findBdByAnyCode(code);
+      const key=byName ? 'n:'+code.toLowerCase()+'|'+normName(name) : 'c:'+code.toLowerCase();
+      const it=map.get(key)||{key, code, name, byName, count:0, chs:new Set()};
+      it.count++; it.chs.add(ch); map.set(key,it);
+    });
+  });
+  return [...map.values()];
+}
+let _revMissList=[];
+function renderRevUpMissing(){
+  const box=document.getElementById('revUpMissing'); if(!box) return;
+  _revMissList=_revUpMissingList();
+  if(!_revMissList.length){ box.innerHTML=''; return; }
+  box.innerHTML=`<div class="rev-up-miss"><div class="rev-up-miss-h">⛔ 백데이터에 없는 상품 ${_revMissList.length}개 — 등록하거나 기존 상품에 연결하면 자동으로 다시 검사합니다</div>`
+    + _revMissList.map((it,i)=>`<div class="rev-up-miss-r">
+        <div class="rev-up-miss-t"><b>${escAttr(it.name||'(상품명 없음)')}</b><br><span style="font-size:11px;color:var(--tx2);">코드 ${escAttr(it.code||'없음')} · ${[...it.chs].join(', ')} · ${it.count}건</span></div>
+        ${it.code&&it.byName&&!SHARED_BD_CODES.has(it.code.toLowerCase())?'<span style="font-size:11px;color:var(--tx2);">이미 쓰는 코드 → 연결하세요</span>':`<button class="btn btn-pr btn-sm" onclick="revUpRegister(${i})">＋ 새 코드 등록</button>`}
+        ${it.name||!it.byName?`<button class="btn btn-sm" onclick="revUpOpenLink(${i})">🔗 기존 상품에 연결</button>`:'<span style="font-size:11px;color:var(--red-600);">엑셀에서 상품명을 채워주세요</span>'}
+      </div>`).join('') + `</div>`;
+}
+// 다른 PC에서 그새 등록했을 수 있으므로 최신본으로 다시 확인
+async function _revUpStillMissing(it){
+  await _revUpFetchBd();
+  const shared=!it.code || SHARED_BD_CODES.has(it.code.toLowerCase());
+  const found=(!shared && getBdMap()[it.code.toLowerCase()]) || (it.name && getBdNameMap()[normName(it.name)]);
+  if(found){ alert('이미 백데이터에 등록돼 있습니다. 다시 검사합니다.'); revUpCheckAll(); return false; }
+  return true;
+}
+async function revUpRegister(i){
+  const it=_revMissList[i]; if(!it) return;
+  try{ if(!await _revUpStillMissing(it)) return; }catch(e){ alert(e.message); return; }
+  openBdAdd();
+  document.getElementById('bdCode').value=it.code;
+  document.getElementById('bdName').value=it.name;
+}
+function revUpOpenLink(i){
+  const it=_revMissList[i]; if(!it) return;
+  const ov=document.createElement('div');
+  ov.id='revUpLinkOv';
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:450;display:flex;align-items:center;justify-content:center;padding:16px;';
+  ov.innerHTML=`<div style="background:var(--bg);color:var(--tx);border-radius:14px;width:100%;max-width:520px;max-height:85vh;display:flex;flex-direction:column;padding:18px;gap:10px;">
+    <div style="font-size:13px;font-weight:600;word-break:break-all;">🔗 "${escAttr(it.name||it.code)}" 를 어느 상품에 연결할까요?</div>
+    <input type="text" placeholder="코드 또는 상품명 검색" style="border:0.5px solid var(--bd);border-radius:8px;padding:8px 10px;font-size:12px;background:var(--bg);color:var(--tx);">
+    <div data-list style="overflow-y:auto;border:0.5px solid var(--bd);border-radius:8px;min-height:120px;"></div>
+    <button class="btn btn-sm" data-close style="align-self:flex-end;">닫기</button></div>`;
+  const inp=ov.querySelector('input'), list=ov.querySelector('[data-list]');
+  const draw=()=>{
+    const q=normName(inp.value);
+    const hit=_bdData.filter(r=>!q || normName(r.name).includes(q) || normName(r.code).includes(q)).slice(0,50);
+    list.innerHTML=hit.map(r=>`<div data-id="${escAttr(r.id)}" style="display:flex;gap:10px;padding:8px 10px;border-bottom:0.5px solid var(--bd);cursor:pointer;font-size:12px;">
+      <div style="flex:1;min-width:0;word-break:break-all;">${escAttr(r.name)}<br><span style="font-size:11px;color:var(--tx2);">${escAttr(r.code)}</span></div>
+      <b style="flex-shrink:0;">${r.price!=null?r.price.toLocaleString()+'원':'단가없음'}</b></div>`).join('') || '<div style="padding:14px;font-size:12px;color:var(--tx2);">검색 결과가 없습니다.</div>';
+    list.querySelectorAll('[data-id]').forEach(el=>el.onclick=()=>revUpLink(it, el.dataset.id));
+  };
+  inp.oninput=draw;
+  ov.querySelector('[data-close]').onclick=()=>ov.remove();
+  document.body.appendChild(ov); draw(); inp.focus();
+}
+// 연결 = 대상 행의 별칭(코드 또는 상품명)만 추가. 단가·이름·기존 매출은 건드리지 않음
+let _revLinking=false;
+async function revUpLink(it, id){
+  if(_revLinking) return;
+  const t=_bdData.find(x=>String(x.id)===String(id)); if(!t) return;
+  const what=it.byName?`상품명 "${it.name}"`:`코드 "${it.code}"`;
+  if(!confirm(`${what}을(를)\n"${t.name}" (${t.code}, ${t.price!=null?t.price.toLocaleString()+'원':'단가없음'})에 연결할까요?\n\n앞으로 이 상품의 단가로 계산됩니다. (해제: 백데이터 > 병합 창에서 ×)`)) return;
+  _revLinking=true;
+  try{
+    if(!await _revUpStillMissing(it)){ document.getElementById('revUpLinkOv')?.remove(); return; }
+    // 다른 PC의 수정을 덮지 않도록 별칭 칸만 최신값에 더해 저장
+    const {data,error}=await sb.from('backdata').select('alias_codes').eq('id',t.id).single();
+    if(error) throw error;
+    const a=_bdSplitAliasCodes(data.alias_codes);
+    if(it.byName) a.aliasNames.push(it.name);
+    else { a.aliasCodes.push(it.code); if(it.name) a.aliasCodeNames[it.code.toLowerCase()]=it.name; }
+    const {error:upErr}=await sb.from('backdata').update({alias_codes:_bdJoinAliasCodes(a.aliasCodes,a.aliasNames,a.aliasCodeNames), updated_at:new Date().toISOString()}).eq('id',t.id);
+    if(upErr) throw upErr;
+    const cur=_bdData.find(x=>String(x.id)===String(t.id)); if(cur) Object.assign(cur,a);
+    addHistory({menu:'매출관리',type:'edit',code:t.code,name:t.name,desc:`업로드 화면에서 별칭 연결 (${what})`,before:'-',after:'연결',user:'수동'});
+    document.getElementById('revUpLinkOv')?.remove();
+    revUpCheckAll();
+  }catch(e){ alert('연결 실패: '+e.message); }
+  finally{ _revLinking=false; }
 }
 
 function revDrop(e,ch){
@@ -33406,9 +33550,9 @@ function revDrop(e,ch){
   const safeId=ch.replace(/[^a-zA-Z0-9가-힣]/g,'_');
   document.getElementById('revSlot-'+safeId)?.classList.remove('drag-over');
   const file=e.dataTransfer?.files?.[0];
-  if(file){_revUpFiles[ch]=file;renderRevUpSlots();}
+  if(file){_revUpFiles[ch]=file;revUpCheck(ch);}
 }
-function revFileSelected(e,ch){const f=e.target.files?.[0];if(f){_revUpFiles[ch]=f;renderRevUpSlots();}}
+function revFileSelected(e,ch){const f=e.target.files?.[0];if(f){_revUpFiles[ch]=f;revUpCheck(ch);}}
 function removeRevFile(ch){delete _revUpFiles[ch];renderRevUpSlots();}
 
 // ── 채널별 컬럼 매핑 (0-indexed, 헤더는 행0, 데이터는 행1~) ──
@@ -33812,7 +33956,7 @@ async function parseChannelFile(file, channelName){
 
     // ★ 백데이터에 없으면 DB에 저장하지 않고 누락 목록에만 기록 (매출 오염 방지)
     if(!bdRow){
-      missing.push({ channel: channelName, name: modelRaw||itemCode||'(코드없음)', code: itemCode||'(상품명:'+(modelRaw||'?')+')' });
+      missing.push({ channel: channelName, name: modelRaw||itemCode||'(코드없음)', code: itemCode||'(상품명:'+(modelRaw||'?')+')', rawCode: itemCode, rawName: modelRaw });
       continue; // insert 대상에서 제외
     }
 
@@ -34048,15 +34192,15 @@ async function _submitRevUploadImpl(){
         }
       }catch(e){
         rejected.push(`${ch}(엑셀오류)`);
-        errors.push(`${ch}: ${e.message}`);
+        errors.push(`${ch}: ${(e&&e.message)||'파일을 읽지 못했습니다. 수정했다면 다시 넣어주세요.'}`);
         console.error(ch, e);
       }
     }
 
     // ★ 한 파일이라도 오류면 전체 미저장 (아무것도 DB에 안 넣음)
     if(rejected.length>0){
-      errors.unshift(`⛔ 오류로 전체 업로드 취소 — 아무 파일도 저장되지 않았습니다.\n수정 후 전체를 다시 업로드하세요.`);
-      _revUpFiles = {}; renderRevUpSlots();
+      errors.unshift(`⛔ 오류로 전체 업로드 취소 — 아무 파일도 저장되지 않았습니다.\n선택한 파일은 그대로 있습니다. 엑셀을 고친 파일만 다시 넣으세요.`);
+      revUpCheckAll();   // 파일은 비우지 않고 칸에 검사 결과를 표시
       showUploadResult(0, allMissing, errors);
       if(btn){ btn.disabled=false; btn.textContent='선택한 파일 업로드'; }
       return;
@@ -34188,7 +34332,7 @@ function showUploadResult(totalRows, missing, errors, infos){
       <div style="font-size:12px;font-weight:600;color:var(--red-600);margin-bottom:6px;">
         ⛔ 백데이터 코드 누락 (${missing.length}건) — 해당 파일은 전체 미저장
       </div>
-      <div style="font-size:11px;color:var(--tx2);margin-bottom:6px;">오류가 있는 파일은 한 줄도 저장되지 않았습니다. 아래 코드를 백데이터에 추가한 뒤 그 파일을 다시 업로드하세요.</div>
+      <div style="font-size:11px;color:var(--tx2);margin-bottom:6px;">오류가 있는 파일은 한 줄도 저장되지 않았습니다. 닫은 뒤 업로드 화면에서 등록하거나 기존 상품에 연결하고 다시 업로드하세요.</div>
       <div style="max-height:200px;overflow-y:auto;border:0.5px solid var(--bd);border-radius:8px;">
         ${missing.map(m=>`
           <div style="display:flex;gap:10px;align-items:center;padding:6px 10px;border-bottom:0.5px solid var(--bd);font-size:11px;">
