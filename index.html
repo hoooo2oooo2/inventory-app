@@ -8223,6 +8223,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
         </div>
       </div>
       <div class="rev-up-grid" id="revUpGrid"></div>
+      <div id="revUpRows"></div>
       <div id="revUpMissing"></div>
       <div style="background:var(--prl);border-radius:10px;padding:10px 14px;font-size:11px;color:var(--blue-info);">
         ℹ️ 파일을 넣으면 바로 검사합니다. 백데이터에 없는 상품은 이 화면에서 등록할 수 있습니다.
@@ -33400,8 +33401,11 @@ function renderRevUpSlots(){
     const bad = !!c && (c.state==='missing'||c.state==='error');
     const st = !c ? '' : c.state==='checking' ? '검사 중...'
       : c.state==='error' ? escAttr(c.msg)
-      : c.state==='missing' ? `⛔ 신규코드 ${c.missing.length}건 (정상 ${c.count}건)`
-      : c.count ? `정상 ${c.count.toLocaleString()}건` : '데이터 없음';
+      : [c.missing.length?`⛔ 신규코드 ${c.missing.length}건`:'',
+         c.issues.some(x=>x.level==='error')?`⛔ 오류 ${c.issues.filter(x=>x.level==='error').length}건`:'',
+         `정상 ${c.count.toLocaleString()}건`,
+         c.issues.some(x=>x.level==='warn')?`주의 ${c.issues.filter(x=>x.level==='warn').length}건`:'',
+         c.excluded.length?`제외 ${c.excluded.length}건`:''].filter(Boolean).join(' · ');
     return `<div class="rev-up-slot${f?' done':''}${bad?' bad':''}" id="revSlot-${safeId}"
       ondragover="event.preventDefault();document.getElementById('revSlot-${safeId}')?.classList.add('drag-over')"
       ondragleave="document.getElementById('revSlot-${safeId}')?.classList.remove('drag-over')"
@@ -33441,12 +33445,13 @@ function _revUpFetchBd(){
 }
 async function revUpCheck(ch){
   const file=_revUpFiles[ch]; if(!file) return;
-  const c=_revChk[ch]={file, state:'checking', count:0, missing:[], msg:''};
+  const c=_revChk[ch]={file, state:'checking', count:0, missing:[], issues:[], excluded:[], msg:''};
   renderRevUpSlots();
   try{
     if(!_bdLoaded) await _revUpFetchBd();
-    const {rows, missing}=await parseChannelFile(file, ch);
-    c.count=rows.length; c.missing=missing; c.state=missing.length?'missing':'ok';
+    const {rows, missing, issues, excluded}=await parseChannelFile(file, ch);
+    c.count=rows.length; c.missing=missing; c.issues=issues; c.excluded=excluded;
+    c.state=(missing.length||issues.some(x=>x.level==='error'))?'missing':'ok';
   }catch(e){
     c.state='error'; c.msg='⚠️ 검사 실패: '+((e&&e.message)||'파일을 읽지 못함')+' — 수정한 파일이면 다시 넣어주세요';
   }
@@ -33464,13 +33469,14 @@ function _revUpMissingList(){
       const byName=!code || SHARED_BD_CODES.has(code.toLowerCase()) || !!findBdByAnyCode(code);
       const key=byName ? 'n:'+code.toLowerCase()+'|'+normName(name) : 'c:'+code.toLowerCase();
       const it=map.get(key)||{key, code, name, byName, count:0, chs:new Set()};
-      it.count++; it.chs.add(ch); map.set(key,it);
+      it.count++; it.chs.add(ch); (it.refs=it.refs||[]).push({ch, row:m.row}); map.set(key,it);
     });
   });
   return [...map.values()];
 }
 let _revMissList=[];
 function renderRevUpMissing(){
+  renderRevUpRows();
   const box=document.getElementById('revUpMissing'); if(!box) return;
   _revMissList=_revUpMissingList();
   if(!_revMissList.length){ box.innerHTML=''; return; }
@@ -33478,8 +33484,94 @@ function renderRevUpMissing(){
     + _revMissList.map((it,i)=>`<div class="rev-up-miss-r">
         <div class="rev-up-miss-t"><b>${escAttr(it.name||'(상품명 없음)')}</b><br><span style="font-size:11px;color:var(--tx2);">코드 ${escAttr(it.code||'없음')} · ${[...it.chs].join(', ')} · ${it.count}건</span></div>
         ${it.code&&it.byName&&!SHARED_BD_CODES.has(it.code.toLowerCase())?'<span style="font-size:11px;color:var(--tx2);">이미 쓰는 코드 → 연결하세요</span>':`<button class="btn btn-pr btn-sm" onclick="revUpRegister(${i})">＋ 새 코드 등록</button>`}
-        ${it.name||!it.byName?`<button class="btn btn-sm" onclick="revUpOpenLink(${i})">🔗 기존 상품에 연결</button>`:'<span style="font-size:11px;color:var(--red-600);">엑셀에서 상품명을 채워주세요</span>'}
+        ${it.name||!it.byName?`<button class="btn btn-sm" onclick="revUpOpenLink(${i})">🔗 기존 상품에 연결</button>`:''}
+        <button class="btn btn-sm" onclick="revUpEditGroup(${i})">✏️ 코드 수정</button>
+        <button class="btn btn-sm" onclick="revUpSkipGroup(${i})" style="color:var(--red-600);">🗑 제외</button>
       </div>`).join('') + `</div>`;
+}
+let _revRowList=[];
+function renderRevUpRows(){
+  const box=document.getElementById('revUpRows'); if(!box) return;
+  _revRowList=[];
+  Object.entries(_revUpFiles).forEach(([ch,file])=>{
+    const c=_revChk[ch]; if(!c || c.file!==file) return;
+    c.issues.forEach(x=>_revRowList.push({ch, file, ...x}));
+    c.excluded.forEach(x=>_revRowList.push({ch, file, ...x, level:'excluded'}));
+  });
+  if(!_revRowList.length){ box.innerHTML=''; return; }
+  const n=l=>_revRowList.filter(x=>x.level===l).length;
+  const order={error:0,warn:1,excluded:2};
+  box.innerHTML=`<div class="rev-up-miss"><div class="rev-up-miss-h">⚠️ 행 오류 ${n('error')}건 · 주의 ${n('warn')}건 · 제외 ${n('excluded')}건 — 수정·제외는 이번 업로드에만 적용되고 엑셀 원본은 그대로입니다</div>`
+    + _revRowList.map((x,i)=>[x,i]).sort((a,b)=>order[a[0].level]-order[b[0].level]).map(([x,i])=>{
+      const name=x.cells?x.cells.modelName:x.name, code=x.cells?x.cells.itemCode:x.code;
+      return `<div class="rev-up-miss-r">
+        <div class="rev-up-miss-t"><b style="color:${x.level==='error'?'var(--red-600)':'var(--tx2)'};">${x.level==='excluded'?'제외함':x.reasons.join(', ')}</b><br><span style="font-size:11px;color:var(--tx2);">${x.ch} · 엑셀 ${x.row+1}행 · ${escAttr(name||'(상품명 없음)')} · 코드 ${escAttr(code||'없음')}</span></div>
+        ${x.level==='excluded'
+          ?`<button class="btn btn-sm" onclick="revUpRestore(${i})">↩ 되돌리기</button>`
+          :`<button class="btn btn-sm" onclick="revUpEditRow(${i})">✏️ 수정</button><button class="btn btn-sm" onclick="revUpSkipRow(${i})" style="color:var(--red-600);">🗑 제외</button>`}
+      </div>`;
+    }).join('') + `</div>`;
+}
+function _revFixMap(file){ let m=_revFix.get(file); if(!m){ m=new Map(); _revFix.set(file,m); } return m; }
+function revUpSkipRow(i){
+  const x=_revRowList[i]; if(!x) return;
+  if(!confirm(`${x.ch} 엑셀 ${x.row+1}행을 이번 업로드에서 제외할까요?\n제외한 행은 저장되지 않습니다. (되돌리기 가능)`)) return;
+  _revFixMap(x.file).set(x.row,{skip:true}); revUpCheck(x.ch);
+}
+function revUpRestore(i){
+  const x=_revRowList[i]; if(!x) return;
+  _revFixMap(x.file).delete(x.row); revUpCheck(x.ch);
+}
+function _revUpPatchRow(ch, row, edits){
+  const m=_revFixMap(_revUpFiles[ch]);
+  m.set(row,{edits:{...((m.get(row)||{}).edits||{}), ...edits}});
+}
+// 입력 팝업 — fields: [[키, 이름, 현재값]]
+function _revUpForm(title, fields, onSave){
+  const ov=document.createElement('div');
+  ov.id='revUpFormOv';
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:450;display:flex;align-items:center;justify-content:center;padding:16px;';
+  ov.innerHTML=`<div style="background:var(--bg);color:var(--tx);border-radius:14px;width:100%;max-width:420px;max-height:90vh;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:8px;">
+    <div style="font-size:13px;font-weight:600;word-break:break-all;">${escAttr(title)}</div>
+    ${fields.map(([k,l,v])=>`<label style="font-size:11px;color:var(--tx2);">${l}<input data-k="${k}" value="${escAttr(v)}" style="width:100%;box-sizing:border-box;margin-top:3px;border:0.5px solid var(--bd);border-radius:8px;padding:8px 10px;font-size:12px;background:var(--bg);color:var(--tx);"></label>`).join('')}
+    <div style="display:flex;gap:8px;justify-content:flex-end;"><button class="btn btn-sm" data-close>취소</button><button class="btn btn-pr btn-sm" data-save>적용</button></div></div>`;
+  ov.querySelector('[data-close]').onclick=()=>ov.remove();
+  ov.querySelector('[data-save]').onclick=()=>{
+    const changed={};
+    ov.querySelectorAll('input[data-k]').forEach(el=>{ const f=fields.find(a=>a[0]===el.dataset.k); if(el.value.trim()!==String(f[2])) changed[f[0]]=el.value.trim(); });
+    ov.remove(); onSave(changed);
+  };
+  document.body.appendChild(ov);
+}
+function revUpEditRow(i){
+  const x=_revRowList[i]; if(!x) return;
+  const map=getChMap(x.ch);
+  const labels=[['orderNo','주문번호'],['itemCode','코드'],['modelName','상품명'],['orderQty','수량'],['salePrice','판매가'],['settlement','정산금액']];
+  const fields=labels.filter(([k])=>map[k]!=null && !(k==='settlement'&&map.settlement===map.salePrice)).map(([k,l])=>[k,l,x.cells[k]]);
+  _revUpForm(`${x.ch} 엑셀 ${x.row+1}행 수정 — ${x.reasons.join(', ')}`, fields, changed=>{
+    const edits={}; Object.entries(changed).forEach(([k,v])=>{ edits[map[k]]=v; });
+    if(!Object.keys(edits).length) return;
+    _revUpPatchRow(x.ch, x.row, edits); revUpCheck(x.ch);
+  });
+}
+// 신규코드 목록에서 코드 오타 수정·제외 (같은 상품의 모든 행에 적용)
+function revUpEditGroup(i){
+  const it=_revMissList[i]; if(!it) return;
+  _revUpForm(`코드 수정 — ${it.count}개 행에 적용`, [['itemCode','코드',it.code],['modelName','상품명',it.name]], changed=>{
+    if(!Object.keys(changed).length) return;
+    it.refs.forEach(({ch,row})=>{
+      const map=getChMap(ch), edits={};
+      Object.entries(changed).forEach(([k,v])=>{ edits[map[k]]=v; });
+      _revUpPatchRow(ch,row,edits);
+    });
+    [...it.chs].forEach(revUpCheck);
+  });
+}
+function revUpSkipGroup(i){
+  const it=_revMissList[i]; if(!it) return;
+  if(!confirm(`"${it.name||it.code}" ${it.count}개 행을 이번 업로드에서 제외할까요?\n제외한 행은 저장되지 않습니다. (되돌리기 가능)`)) return;
+  it.refs.forEach(({ch,row})=>_revFixMap(_revUpFiles[ch]).set(row,{skip:true}));
+  [...it.chs].forEach(revUpCheck);
 }
 // 다른 PC에서 그새 등록했을 수 있으므로 최신본으로 다시 확인
 async function _revUpStillMissing(it){
@@ -33907,6 +33999,9 @@ function applyShipGroupDedup(rows){
   }
 }
 
+// 업로드 화면에서 고친 값·제외한 행 — 파일 객체별(파일을 다시 넣으면 초기화). 엑셀 원본은 바꾸지 않는다
+const _revFix = new WeakMap();   // File → Map(행 index → {skip:true} | {edits:{열index:값}})
+
 // 채널 파일 파싱 → revenue 행 배열 반환
 async function parseChannelFile(file, channelName){
   await loadRevColOverrides();
@@ -33925,10 +34020,19 @@ async function parseChannelFile(file, channelName){
 
   const rows = [];
   const missing = []; // 백데이터 없는 상품
+  const issues = [];   // 행 오류(level 'error' = 업로드 차단, 'warn' = 저장에서 빠지는 행 안내)
+  const excluded = []; // 화면에서 제외한 행
+  const fixes = _revFix.get(file);
+  let edited = 0;
 
   for(let i=1; i<xlsxRows.length; i++){
-    const r = xlsxRows[i];
+    let r = xlsxRows[i];
     if(!r || r.every(v=>v===''||v==null)) continue; // 빈 행 스킵
+    const fix = fixes && fixes.get(i);
+    if(fix && fix.skip){ excluded.push({row:i, code:_s(r[map.itemCode]), name:_s(r[map.modelName])}); continue; }
+    if(fix && fix.edits){ r = r.slice(); for(const k in fix.edits) r[k]=fix.edits[k]; edited++; }
+    const cells = {orderNo: map.orderNo==null?null:_s(r[map.orderNo]), itemCode:_s(r[map.itemCode]), modelName:_s(r[map.modelName]),
+      orderQty:_s(r[map.orderQty]), salePrice:_s(r[map.salePrice]), settlement:_s(r[map.settlement])};
 
     // 주문번호: map.orderNo가 null이면 공란 (전화구매건)
     const orderNo   = (map.orderNo==null) ? '' : _s(r[map.orderNo]);
@@ -33937,7 +34041,10 @@ async function parseChannelFile(file, channelName){
 
     // 행 유효성: 주문번호 없는 채널(전화구매건)은 코드/모델명으로 판단
     if(map.orderNo==null){ if(!itemCode && !_s(r[map.modelName])) continue; }
-    else if(!orderNo) continue;
+    else if(!orderNo){
+      if(itemCode || _s(r[map.modelName])) issues.push({row:i, level:'warn', reasons:['주문번호 없음 — 저장되지 않는 행'], cells});
+      continue;
+    }
 
     // 날짜: 행별 날짜(전화구매건) 또는 업로드 날짜
     let rowYear=year, rowDate=saleDate;
@@ -33954,9 +34061,17 @@ async function parseChannelFile(file, channelName){
     let bdRow = isShared ? (nameKey ? bdNameMap[nameKey] : null)
                          : (bdMap[codeKey] || (nameKey ? bdNameMap[nameKey] : null));
 
+    // 값이 잘못된 행은 0으로 바꿔 저장하지 않고 오류로 알린다
+    const reasons = [];
+    if(!itemCode && !modelRaw) reasons.push('코드·상품명 없음');
+    if(_n(r[map.orderQty])==null) reasons.push(cells.orderQty===''?'수량 없음':'수량이 숫자가 아님');
+    if(cells.salePrice!=='' && _n(r[map.salePrice])==null) reasons.push('판매가가 숫자가 아님');
+    if(map.settlement!==map.salePrice && cells.settlement!=='' && _n(r[map.settlement])==null) reasons.push('정산금액이 숫자가 아님');
+    if(reasons.length){ issues.push({row:i, level:'error', reasons, cells}); continue; }
+
     // ★ 백데이터에 없으면 DB에 저장하지 않고 누락 목록에만 기록 (매출 오염 방지)
     if(!bdRow){
-      missing.push({ channel: channelName, name: modelRaw||itemCode||'(코드없음)', code: itemCode||'(상품명:'+(modelRaw||'?')+')', rawCode: itemCode, rawName: modelRaw });
+      missing.push({ channel: channelName, name: modelRaw||itemCode||'(코드없음)', code: itemCode||'(상품명:'+(modelRaw||'?')+')', rawCode: itemCode, rawName: modelRaw, row: i });
       continue; // insert 대상에서 제외
     }
 
@@ -34021,7 +34136,7 @@ async function parseChannelFile(file, channelName){
   //  (그룹핑 알고리즘 본체는 applyShipGroupDedup 참고 — 업로드 시점과 택배비 재적용 시점에서 공유)
   applyShipGroupDedup(rows);
 
-  return { rows, missing };
+  return { rows, missing, issues, excluded, edited };
 }
 
 // 이미 등록된 날짜·판매처에 다시 업로드할 때 처리 방식 선택: 'append'(기존 유지+새 건만 추가) / 'overwrite' / 'skip'
@@ -34178,13 +34293,19 @@ async function _submitRevUploadImpl(){
 
     // ── 1단계: 전체 파일 파싱·검증 (저장 전) ──
     setStage('파일 확인 중...');
-    const parsedList=[]; let rejected=[];
+    const parsedList=[]; let rejected=[]; const notes=[]; const fixInfo=new Map();
     for(const [ch, file] of files){
       try{
-        const {rows, missing} = await parseChannelFile(file, ch);
-        if(missing.length>0){
-          rejected.push(`${ch}(코드없음 ${missing.length}건)`);
+        const {rows, missing, issues, excluded, edited} = await parseChannelFile(file, ch);
+        const bad=issues.filter(x=>x.level==='error').length, warn=issues.length-bad;
+        if(excluded.length||edited||warn){
+          notes.push(`[${ch}] ${[excluded.length?`제외 ${excluded.length}행`:'', edited?`화면에서 수정 ${edited}행`:'', warn?`주문번호 없어 빠지는 ${warn}행`:''].filter(Boolean).join(', ')}`);
+          fixInfo.set(ch, `${excluded.length?` · 제외 ${excluded.length}행`:''}${edited?` · 수정 ${edited}행`:''}`);
+        }
+        if(missing.length>0 || bad){
+          rejected.push(`${ch}(${[missing.length?`코드없음 ${missing.length}건`:'', bad?`행 오류 ${bad}건`:''].filter(Boolean).join(', ')})`);
           allMissing = allMissing.concat(missing);
+          if(bad) errors.push(`${ch}: 행 오류 ${bad}건 — 업로드 화면에서 수정하거나 제외하세요.`);
         } else if(rows.length===0){
           console.log(ch+': 데이터 없음 (건너뜀)');
         } else {
@@ -34205,6 +34326,9 @@ async function _submitRevUploadImpl(){
       if(btn){ btn.disabled=false; btn.textContent='선택한 파일 업로드'; }
       return;
     }
+
+    if(notes.length && !confirm(`저장 전에 확인하세요.\n\n${notes.join('\n')}\n\n이대로 업로드할까요?`)) return;
+    infos.push(...notes);
 
     // ── 2단계: 전부 정상 → 저장 ──
     let skipped=[];
@@ -34278,7 +34402,7 @@ async function _submitRevUploadImpl(){
       // 변동이력에 업로드 기록(2026-11-04) — 'edit' 종류라 이력 화면의 업로드 롤백(삭제) 버튼은 붙지 않는다. 기록이 실패해도 업로드 자체에는 영향 없음.
       try{
         const ds=insRows.map(r=>r.sale_date).filter(Boolean).sort(), dLbl=ds.length?(ds[0]===ds[ds.length-1]?ds[0]:`${ds[0]}~${ds[ds.length-1]}`):'';
-        await addHistory({menu:'매출관리',type:'edit',code:'UPLOAD',name:`${ch} ${insRows.length}건`,desc:`매출 엑셀 업로드${dLbl?` (${dLbl})`:''}${upModeLbl?` · 기존 데이터 ${upModeLbl}`:''}`,before:existCnt>0?`기존 ${existCnt}건`:'-',after:`${insRows.length}건`,user:'업로드'});
+        await addHistory({menu:'매출관리',type:'edit',code:'UPLOAD',name:`${ch} ${insRows.length}건`,desc:`매출 엑셀 업로드${dLbl?` (${dLbl})`:''}${upModeLbl?` · 기존 데이터 ${upModeLbl}`:''}${fixInfo.get(ch)||''}`,before:existCnt>0?`기존 ${existCnt}건`:'-',after:`${insRows.length}건`,user:'업로드'});
       }catch(e){ console.warn('매출 업로드 변동이력 기록 실패', e); }
       // 저장 직후 점검: 파일 날짜 범위의 실제 건수가 "남아 있던 기존 + 이번에 저장한 건수"와 같은지 확인.
       // 다르면 동시에 다른 곳에서 올렸거나 중복 등록됐을 수 있으므로 알린다(자동 삭제는 하지 않음).
