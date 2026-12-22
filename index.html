@@ -8223,6 +8223,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
         </div>
       </div>
       <div class="rev-up-grid" id="revUpGrid"></div>
+      <div id="revUpSus"></div>
       <div id="revUpRows"></div>
       <div id="revUpMissing"></div>
       <div style="background:var(--prl);border-radius:10px;padding:10px 14px;font-size:11px;color:var(--blue-info);">
@@ -33405,7 +33406,8 @@ function renderRevUpSlots(){
          c.issues.some(x=>x.level==='error')?`⛔ 오류 ${c.issues.filter(x=>x.level==='error').length}건`:'',
          `정상 ${c.count.toLocaleString()}건`,
          c.issues.some(x=>x.level==='warn')?`주의 ${c.issues.filter(x=>x.level==='warn').length}건`:'',
-         c.excluded.length?`제외 ${c.excluded.length}건`:''].filter(Boolean).join(' · ');
+         c.excluded.length?`제외 ${c.excluded.length}건`:'',
+         c.suspects.length?`🔍 확인 ${c.suspects.length}묶음`:''].filter(Boolean).join(' · ');
     return `<div class="rev-up-slot${f?' done':''}${bad?' bad':''}" id="revSlot-${safeId}"
       ondragover="event.preventDefault();document.getElementById('revSlot-${safeId}')?.classList.add('drag-over')"
       ondragleave="document.getElementById('revSlot-${safeId}')?.classList.remove('drag-over')"
@@ -33445,12 +33447,12 @@ function _revUpFetchBd(){
 }
 async function revUpCheck(ch){
   const file=_revUpFiles[ch]; if(!file) return;
-  const c=_revChk[ch]={file, state:'checking', count:0, missing:[], issues:[], excluded:[], msg:''};
+  const c=_revChk[ch]={file, state:'checking', count:0, missing:[], issues:[], excluded:[], suspects:[], msg:''};
   renderRevUpSlots();
   try{
     if(!_bdLoaded) await _revUpFetchBd();
-    const {rows, missing, issues, excluded}=await parseChannelFile(file, ch);
-    c.count=rows.length; c.missing=missing; c.issues=issues; c.excluded=excluded;
+    const {rows, missing, issues, excluded, suspects}=await parseChannelFile(file, ch);
+    c.count=rows.length; c.missing=missing; c.issues=issues; c.excluded=excluded; c.suspects=suspects;
     c.state=(missing.length||issues.some(x=>x.level==='error'))?'missing':'ok';
   }catch(e){
     c.state='error'; c.msg='⚠️ 검사 실패: '+((e&&e.message)||'파일을 읽지 못함')+' — 수정한 파일이면 다시 넣어주세요';
@@ -33476,6 +33478,7 @@ function _revUpMissingList(){
 }
 let _revMissList=[];
 function renderRevUpMissing(){
+  renderRevUpSus();
   renderRevUpRows();
   const box=document.getElementById('revUpMissing'); if(!box) return;
   _revMissList=_revUpMissingList();
@@ -33489,6 +33492,34 @@ function renderRevUpMissing(){
         <button class="btn btn-sm" onclick="revUpSkipGroup(${i})" style="color:var(--red-600);">🗑 제외</button>
       </div>`).join('') + `</div>`;
 }
+let _revSusList=[], _revSusRows=[];
+function renderRevUpSus(){
+  const box=document.getElementById('revUpSus'); if(!box) return;
+  _revSusList=[]; _revSusRows=[];
+  Object.entries(_revUpFiles).forEach(([ch,file])=>{
+    const c=_revChk[ch]; if(!c || c.file!==file) return;
+    c.suspects.forEach(g=>_revSusList.push({ch, file, ...g}));
+  });
+  if(!_revSusList.length){ box.innerHTML=''; return; }
+  const won=v=>v==null?'-':v.toLocaleString();
+  box.innerHTML=`<div class="rev-up-miss" style="border-color:var(--bd);"><div class="rev-up-miss-h" style="color:var(--tx);">🔍 확인이 필요한 주문 ${_revSusList.length}묶음 — 문제없으면 '이상 없음', 아니면 수정하거나 제외하세요</div>`
+    + _revSusList.map((g,gi)=>`<div class="rev-up-miss-r" style="background:var(--prl);">
+        <div class="rev-up-miss-t"><b>${g.reason}</b> <span style="font-size:11px;color:var(--tx2);">${g.ch} · ${escAttr(g.rows[0].receiver)}</span></div>
+        <button class="btn btn-sm" onclick="revUpSusOk(${gi})">✔ 이상 없음</button></div>`
+      + g.rows.map(x=>{ const i=_revSusRows.push({ch:g.ch, file:g.file, row:x.row, cells:x.cells, reasons:[g.reason]})-1;
+        return `<div class="rev-up-miss-r">
+          <div class="rev-up-miss-t">${escAttr(x.cells.modelName||'(상품명 없음)')}<br><span style="font-size:11px;color:var(--tx2);">엑셀 ${x.row+1}행 · 주문번호 ${escAttr(x.cells.orderNo||'없음')} · 코드 ${escAttr(x.cells.itemCode||'없음')} · 수량 ${escAttr(x.cells.orderQty)} · 판매가 ${won(x.price)} · 정산 ${won(x.settle)}</span></div>
+          <button class="btn btn-sm" onclick="revUpSusEdit(${i})">✏️ 수정</button><button class="btn btn-sm" onclick="revUpSusSkip(${i})" style="color:var(--red-600);">🗑 제외</button></div>`;
+      }).join('')).join('') + `</div>`;
+}
+function revUpSusOk(gi){
+  const g=_revSusList[gi]; if(!g) return;
+  const m=_revFixMap(g.file);
+  g.rows.forEach(x=>m.set(x.row,{...(m.get(x.row)||{}), ok:true}));
+  revUpCheck(g.ch);
+}
+function revUpSusEdit(i){ _revUpEditObj(_revSusRows[i]); }
+function revUpSusSkip(i){ _revUpSkipObj(_revSusRows[i]); }
 let _revRowList=[];
 function renderRevUpRows(){
   const box=document.getElementById('revUpRows'); if(!box) return;
@@ -33513,8 +33544,9 @@ function renderRevUpRows(){
     }).join('') + `</div>`;
 }
 function _revFixMap(file){ let m=_revFix.get(file); if(!m){ m=new Map(); _revFix.set(file,m); } return m; }
-function revUpSkipRow(i){
-  const x=_revRowList[i]; if(!x) return;
+function revUpSkipRow(i){ _revUpSkipObj(_revRowList[i]); }
+function _revUpSkipObj(x){
+  if(!x) return;
   if(!confirm(`${x.ch} 엑셀 ${x.row+1}행을 이번 업로드에서 제외할까요?\n제외한 행은 저장되지 않습니다. (되돌리기 가능)`)) return;
   _revFixMap(x.file).set(x.row,{skip:true}); revUpCheck(x.ch);
 }
@@ -33543,8 +33575,9 @@ function _revUpForm(title, fields, onSave){
   };
   document.body.appendChild(ov);
 }
-function revUpEditRow(i){
-  const x=_revRowList[i]; if(!x) return;
+function revUpEditRow(i){ _revUpEditObj(_revRowList[i]); }
+function _revUpEditObj(x){
+  if(!x) return;
   const map=getChMap(x.ch);
   const labels=[['orderNo','주문번호'],['itemCode','코드'],['modelName','상품명'],['orderQty','수량'],['salePrice','판매가'],['settlement','정산금액']];
   const fields=labels.filter(([k])=>map[k]!=null && !(k==='settlement'&&map.settlement===map.salePrice)).map(([k,l])=>[k,l,x.cells[k]]);
@@ -34002,6 +34035,38 @@ function applyShipGroupDedup(rows){
 // 업로드 화면에서 고친 값·제외한 행 — 파일 객체별(파일을 다시 넣으면 초기화). 엑셀 원본은 바꾸지 않는다
 const _revFix = new WeakMap();   // File → Map(행 index → {skip:true} | {edits:{열index:값}})
 
+// ── 의심 주문 판정(안내만, 자동으로 고치거나 빼지 않음) ──
+//  ① 상품명·코드에 안내 문구가 있음  ② 수취인·연락처·주소·판매가·정산금액이 같은데 이름이 전혀 다른 상품
+//  색상만 다른 옵션(화이트/핑크 등)은 정상 주문이 대부분이라 이름이 비슷하면 제외
+const _REV_MEMO_RE = /검수|출고|발송|요청|문의|확인|추가\s?결제|차액|개인\s?결제|배송비|메모/;
+function _revNameSim(a,b){
+  const bi=v=>{
+    const t=String(v||'').toLowerCase().replace(/\[신성\]|화이트|블랙|핑크|옐로우|실버|브라운|노란빛|흰빛|흰색|검정|노랑|칼라|컬러|백색|주광색|전구색|파랑|초록|빨강|보라|블루|그린|레드/g,'').replace(/[^가-힣a-z0-9]/g,'');
+    const set=new Set(); for(let i=0;i<t.length-1;i++) set.add(t.slice(i,i+2)); return set;
+  };
+  const A=bi(a), B=bi(b); if(!A.size||!B.size) return a===b?1:0;
+  let n=0; A.forEach(v=>{ if(B.has(v)) n++; });
+  return 2*n/(A.size+B.size);
+}
+function _revFindSuspects(cand){
+  const out=[], used=new Set(), groups=new Map();
+  cand.forEach(x=>{
+    if(!x.receiver || !(x.price>0)) return;
+    const k=[x.date,x.receiver,x.phone1,x.addr,x.price,x.settle].join('|');
+    (groups.get(k)||groups.set(k,[]).get(k)).push(x);
+  });
+  groups.forEach(list=>{
+    const odd=list.some((a,i)=>list.slice(i+1).some(b=>(a.cells.itemCode!==b.cells.itemCode||a.cells.modelName!==b.cells.modelName) && _revNameSim(a.cells.modelName,b.cells.modelName)<0.3));
+    if(!odd) return;
+    out.push({reason:'같은 고객·같은 판매가·정산금액인데 상품이 다름', rows:list});
+    list.forEach(x=>used.add(x.row));
+  });
+  cand.forEach(x=>{
+    if(!used.has(x.row) && _REV_MEMO_RE.test(x.cells.modelName+' '+x.cells.itemCode)) out.push({reason:'상품명에 안내 문구가 있음', rows:[x]});
+  });
+  return out;
+}
+
 // 채널 파일 파싱 → revenue 행 배열 반환
 async function parseChannelFile(file, channelName){
   await loadRevColOverrides();
@@ -34024,6 +34089,7 @@ async function parseChannelFile(file, channelName){
   const excluded = []; // 화면에서 제외한 행
   const fixes = _revFix.get(file);
   let edited = 0;
+  const cand = [];     // 의심 주문 판정 대상
 
   for(let i=1; i<xlsxRows.length; i++){
     let r = xlsxRows[i];
@@ -34060,6 +34126,9 @@ async function parseChannelFile(file, channelName){
     // 공유코드(ss소장)·코드없음 → 상품명 매칭 / 일반코드 → 코드 매칭(실패 시 상품명 fallback)
     let bdRow = isShared ? (nameKey ? bdNameMap[nameKey] : null)
                          : (bdMap[codeKey] || (nameKey ? bdNameMap[nameKey] : null));
+
+    cand.push({row:i, cells, ok:!!(fix&&fix.ok), date:map.perRowDate?_s(r[map.dateCol]):'',
+      receiver:_s(r[map.receiver]), phone1:_s(r[map.phone1]), addr:_s(r[map.addr]), price:_n(r[map.salePrice]), settle:_n(r[map.settlement])});
 
     // 값이 잘못된 행은 0으로 바꿔 저장하지 않고 오류로 알린다
     const reasons = [];
@@ -34136,7 +34205,8 @@ async function parseChannelFile(file, channelName){
   //  (그룹핑 알고리즘 본체는 applyShipGroupDedup 참고 — 업로드 시점과 택배비 재적용 시점에서 공유)
   applyShipGroupDedup(rows);
 
-  return { rows, missing, issues, excluded, edited };
+  const suspects = _revFindSuspects(cand).filter(g=>!g.rows.every(x=>x.ok));
+  return { rows, missing, issues, excluded, edited, suspects };
 }
 
 // 이미 등록된 날짜·판매처에 다시 업로드할 때 처리 방식 선택: 'append'(기존 유지+새 건만 추가) / 'overwrite' / 'skip'
@@ -34296,7 +34366,8 @@ async function _submitRevUploadImpl(){
     const parsedList=[]; let rejected=[]; const notes=[]; const fixInfo=new Map();
     for(const [ch, file] of files){
       try{
-        const {rows, missing, issues, excluded, edited} = await parseChannelFile(file, ch);
+        const {rows, missing, issues, excluded, edited, suspects} = await parseChannelFile(file, ch);
+        if(suspects.length) notes.push(`[${ch}] 확인하지 않은 의심 주문 ${suspects.length}묶음 (이대로 저장됨)`);
         const bad=issues.filter(x=>x.level==='error').length, warn=issues.length-bad;
         if(excluded.length||edited||warn){
           notes.push(`[${ch}] ${[excluded.length?`제외 ${excluded.length}행`:'', edited?`화면에서 수정 ${edited}행`:'', warn?`주문번호 없어 빠지는 ${warn}행`:''].filter(Boolean).join(', ')}`);
