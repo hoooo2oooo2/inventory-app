@@ -3542,6 +3542,12 @@ html.mob-native .lcr-det-val{font-size:15px;}
 .rt-chip-x{margin-left:auto;}
 .rt-head-ck{display:flex;align-items:center;gap:4px;font-size:13px;font-weight:700;color:var(--tx);cursor:pointer;white-space:nowrap;padding:0 4px;}
 .rt-drop-free{border-top:1px dashed var(--bd);}
+/* 좁은 화면(1500px 이하): 쿠팡 반품·교환 표 글씨·여백을 조금 줄여 가로 스크롤 방지 */
+@media (max-width:1500px){
+  #rtTab-coupang .rt-table{font-size:13px;}
+  #rtTab-coupang .rt-table thead th,#rtTab-coupang .rt-table tbody td{padding-left:4px;padding-right:4px;}
+  #cpEntry .rt-in{font-size:13px;padding-left:6px;padding-right:6px;}
+}
 .rt-print-btn{font-weight:700;}
 .rt-print-btn.on{background:var(--brand);color:#fff;border-color:var(--brand);}
 #rtPrintModal>.modal{max-width:1120px;padding:18px 22px;}
@@ -46184,15 +46190,15 @@ function rtDelete(id){
 //  저장: work_calendar(person='__app__', kind='cp_<id>', data=레코드) — 건별 저장(수거접수 rt_*와 같은 방식 → 동시작업에도 서로 덮어쓰지 않음)
 //        id = (반품 'R' | 교환 'E') + 쿠팡 접수번호 → 같은 접수번호는 한 건만 존재(업로드 중복 방지), 저장은 '이미 있으면 건드리지 않는' 방식
 //  레코드: {id,no(접수번호),type('반품'|'교환'),date(접수날짜),name(고객명),phone,addr,product,productCode,qty,shipBy(배송비 주체),
-//           status('접수완료'|'입고'|'처리완료'),note(비고란),orderNo,reason(반품/교환 사유),matched(통합 매칭 여부),multi(통합에 여러 줄),
+//           status('미접수'|'접수완료'|'입고'|'처리완료'|'교환철회'),note(비고란),orderNo,reason(반품/교환 사유),matched(통합 매칭 여부),multi(통합에 여러 줄),
 //           xAddr/xProduct(엑셀 원본 값),createdAt,updatedAt,rev}
 //  업로드 규칙: 파일 종류(반품/교환)는 엑셀 머리글로 자동 판별(파일명은 보조) / 교환의 '교환철회'(및 배송철회로 표시된 교환불가)는 가져오지 않음 /
 //               고객명·연락처·수량은 엑셀 값, 주소·상품명은 주문번호로 매출관리 통합(revenue)에서 가져옴(못 찾으면 엑셀 값 + ⚠ 표시) / 이미 있는 접수번호는 제외
 //  DB 읽기/쓰기는 _cp* 함수 안에서만 한다(검증 시 이 함수들만 가로채면 실DB 쓰기 방지).
 // ══════════════════════════════════════════════
-const CP_STATUS = ['접수완료','입고','처리완료'];
+const CP_STATUS = ['미접수','접수완료','입고','처리완료'];   // 미접수 = 엑셀로 올라와 아직 담당자가 접수 진행 전(업로드 기본값) → 담당자가 접수하면 '접수완료'
 const CP_ST_STYLE = {   // 배경·글자색을 함께 고정(다크모드·초록 완료행에서도 읽히도록)
-  '접수완료':'background:#DBEAFE;color:#1D4ED8;', '입고':'background:#FEF3C7;color:#B45309;', '처리완료':'background:#16A34A;color:#fff;',
+  '미접수':'background:#FEE2E2;color:#B91C1C;', '접수완료':'background:#DBEAFE;color:#1D4ED8;', '입고':'background:#FEF3C7;color:#B45309;', '처리완료':'background:#16A34A;color:#fff;',
   '교환철회':'background:#E2E8F0;color:#334155;'
 };
 function _cpOpts(type){ return type==='교환' ? [...CP_STATUS,'교환철회'] : CP_STATUS; }   // 교환철회는 교환 건에만(엑셀 업로드 때는 철회 건을 가져오지 않지만, 등록 뒤 철회된 건은 직접 지정)
@@ -46533,7 +46539,7 @@ async function _wbhApply(recs){
 function _cpOrigCell(r){
   if(r.origWb){
     const tip = r.origWbSrc==='auto' ? `송장파일 취합에서 자동 기입 (발송일 ${r.origWbDate||''}) — 틀리면 수정 팝업에서 고치세요` : '직접 입력';
-    return `<span title="${_esc(tip)}">${r.origWb.split(/,\s*/).map(_esc).join('<br>')}</span>${r.origWbSrc==='auto'?' <small style="color:var(--tx2);">자동</small>':''}`;
+    return `<span title="${_esc(tip)}">${r.origWb.split(/,\s*/).map(_esc).join('<br>')}</span>${r.origWbSrc==='auto'?'<small style="display:block;color:var(--tx2);line-height:1.2;">자동</small>':''}`;
   }
   return r.origWbNote ? `<span style="color:var(--tx2);font-size:12px;" title="${_esc(r.origWbNote)}">후보 여러 건</span>` : '';
 }
@@ -46651,12 +46657,14 @@ function cpRender(){
   _cpAll = [...byId.values()];
   const ym = document.getElementById('cpMonth').value || '';
   const openN = _cpAll.filter(_cpIsOpen).length;
+  const newN = _cpAll.filter(r=>r.status==='미접수').length;
   const mm = ym ? Number(ym.slice(5,7))+'월' : '';
   const monthRows = _cpMonthRows;
   const nRet = monthRows.filter(r=>r.type==='반품').length, nEx = monthRows.filter(r=>r.type==='교환').length;
-  // 미처리(접수완료·입고)는 월과 무관하게 포함, 처리완료는 선택한 월 것만
+  // 미처리(미접수·접수완료·입고)는 월과 무관하게 포함, 처리완료는 선택한 월 것만
   let list = _cpAll.filter(r=> _cpIsOpen(r) || String(r.date||'').startsWith(ym));
   if(_cpFilter==='open') list = list.filter(_cpIsOpen);
+  else if(_cpFilter==='new') list = list.filter(r=>r.status==='미접수');
   else if(_cpFilter==='done') list = list.filter(r=>r.status==='처리완료');
   else if(_cpFilter==='wd') list = list.filter(r=>r.status==='교환철회');
   const catSel = document.getElementById('cpTypeFilter');
@@ -46668,10 +46676,11 @@ function cpRender(){
   list = list.filter(r=>_cpMatchQ(r,q)).sort(_cpSort);
 
   const seg = document.getElementById('cpFilterSeg');
-  if(seg) seg.innerHTML = [['all','전체'],['open',`미처리 ${openN}`],['done','처리완료'],['wd','교환철회']].map(([k,l])=>`<button class="${_cpFilter===k?'on':''}${k==='open'&&_cpFilter===k?' piv-seg-warn':''}" onclick="cpSetFilter('${k}')">${l}</button>`).join('');
+  if(seg) seg.innerHTML = [['all','전체'],['new',`미접수 ${newN}`],['open',`미처리 ${openN}`],['done','처리완료'],['wd','교환철회']].map(([k,l])=>`<button class="${_cpFilter===k?'on':''}${k==='open'&&_cpFilter===k?' piv-seg-warn':''}" onclick="cpSetFilter('${k}')">${l}</button>`).join('');
   document.getElementById('cpCount').textContent = list.length;
   document.getElementById('cpSumBar').innerHTML =
-    `<span class="rt-pill rt-pill-wait">미처리 ${openN}건</span>`
+    (newN ? `<span class="rt-pill" style="${CP_ST_STYLE['미접수']}">미접수 ${newN}건 · 접수 필요</span>` : '')
+    + `<span class="rt-pill rt-pill-wait">미처리 ${openN}건</span>`
     + `<span class="rt-pill rt-pill-n">${mm} 반품 ${nRet}건</span><span class="rt-pill rt-pill-n">${mm} 교환 ${nEx}건</span>`
     + `<span class="rt-hint">맨 위 입력 줄: Tab·←→=칸 이동 · Enter=저장하고 다음 줄 (엑셀 업로드도 가능) · 미처리 건은 월과 관계없이 항상 표시 · 처리여부는 목록에서 바로 변경</span>`;
 
@@ -46893,7 +46902,7 @@ function _cpParseFile(buf, fileName){
     const no = str(col(r,'접수번호')).replace(/\.0+$/,''); if(!no){ skippedNoNo++; return; }
     const date = _cpYmd(col(r,'접수일'));
     const orderNo = str(col(r,'주문번호')).replace(/\.0+$/,'');
-    let status = '접수완료', qty = '', product = '', addr = '', reason = '', shipBy = '';
+    let status = '미접수', qty = '', product = '', addr = '', reason = '', shipBy = '';   // 새 업로드 건은 미접수 — 쿠팡 엑셀에 입고·완료가 찍힌 건만 아래에서 올림
     if(type==='반품'){
       qty = str(col(r,'수량'));
       product = str(col(r,'노출상품명')) || str(col(r,'옵션'));
