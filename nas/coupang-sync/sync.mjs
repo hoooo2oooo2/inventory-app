@@ -125,7 +125,9 @@ async function runOnce() {
       if (!list) throw new Error('매출인식일이 없거나 기간 밖인 주문이 있어 중단');
       list.push(o);
     }
-    await send({ kind: 'revenue', days: [...byDay].map(([day, list]) => ({ day, orders: list })) });
+    // 저장 함수의 1회 크기 제한(5MB)에 걸리지 않게 7일씩 나눠 보냄 (날짜 단위라 중간에 끊겨도 하루치는 온전함)
+    const entries = [...byDay].map(([day, list]) => ({ day, orders: list }));
+    for (let i = 0; i < entries.length; i += 7) await send({ kind: 'revenue', days: entries.slice(i, i + 7) });
     log(`매출 ${from} ~ ${to}: ${orders.length}건 저장`);
     from = addDays(to, 1);
   }
