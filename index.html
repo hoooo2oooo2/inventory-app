@@ -4051,6 +4051,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
   <div class="ni" id="nav-logibox" onclick="goMenu('logibox')" style="display:none;">📮 택배박스</div>
   <div class="ni" id="nav-logicarrot" onclick="goMenu('logicarrot')" style="display:none;">🥕 당근 판매</div>
   <div class="ni" id="nav-cpsales" onclick="goMenu('cpsales')" style="display:none;">🧾 쿠팡 정산</div>
+  <div class="ni" id="nav-cprg" onclick="goMenu('cprg')" style="display:none;">📊 로켓그로스 분석</div>
   <div class="ni" id="nav-coupangad" onclick="goMenu('coupangad')" style="display:none;">👥 인사관리</div>
 </nav>
 </div>
@@ -7879,57 +7880,79 @@ html.mob-native .lcr-det-val{font-size:15px;}
 </div>
 
 <!-- ═══ 변동이력 ═══ -->
+<div class="page" id="page-cprg">
+  <div class="cp-wrap">
+    <div class="cp-top">
+      <h2>로켓그로스 분석</h2>
+      <div class="cp-seg" id="cprgTabs"></div>
+      <span id="cprgMonthBox"><button class="btn btn-sm" onclick="cprgMove(-1)">◀</button> <input type="month" id="cprgMonth" onchange="cprgSet('ym',this.value)"> <button class="btn btn-sm" onclick="cprgMove(1)">▶</button></span>
+      <span id="cprgSync" style="margin-left:auto;font-size:12px;color:var(--tx2);"></span>
+    </div>
+    <details class="cp-help" open><summary>ℹ️ 처음 보시나요? 알아두실 점</summary>
+      <dl>
+        <dt>갱신</dt><dd>실시간이 아닙니다. 약 6시간마다 쿠팡에서 가져옵니다. 오른쪽 위 ‘마지막 가져오기’ 시각을 확인하세요.</dd>
+        <dt>판매수량</dt><dd>결제일(한국시간) 기준 주문 수량입니다. 7일·30일은 <b>어제까지</b>이고 ‘오늘’은 가져온 시각까지입니다. 취소·반품은 빼지 않은 수량입니다.</dd>
+        <dt>하루 평균</dt><dd>최근 7일 평균 60% + 최근 30일 평균 40%</dd>
+        <dt>입고 추천</dt><dd>하루 평균 × 목표 일수 − 현재 재고. 입고 중인 수량은 반영하지 않으니 확인 후 보내세요.</dd>
+        <dt>수익추정</dt><dd><b>판매액 − (수수료 10.8% + 입출고비 + 배송비)×1.1 − 원가</b>. 입출고비·배송비는 ‘로켓그로스 매출’에 올린 마진 리스트 값입니다. <b>보관료·광고비·반품 비용은 빠져 있습니다</b>(쿠팡 API로 받지 못합니다).</dd>
+        <dt>저장 기간</dt><dd>처음 가져온 날의 약 3개월 전부터 쌓입니다.</dd>
+      </dl>
+    </details>
+    <div id="cprgBody"></div>
+  </div>
+</div>
+
 <div class="page" id="page-cpsales">
 <style>
-#page-cpsales .cp-wrap{max-width:1440px;margin:0 auto;padding:18px 16px 80px;display:flex;flex-direction:column;gap:14px;}
-#page-cpsales .cp-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
-#page-cpsales h2{margin:0 6px 0 0;font-size:20px;color:var(--tx);}
-#page-cpsales .cp-seg{display:inline-flex;background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:3px;gap:2px;}
-#page-cpsales .cp-seg button{border:0;background:transparent;color:var(--tx2);padding:6px 16px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer;}
-#page-cpsales .cp-seg button.on{background:var(--pr);color:#fff;}
-#page-cpsales input{background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:6px 10px;font-size:13px;}
-#page-cpsales #cpstSync{margin-left:auto;font-size:12px;color:var(--tx2);}
-#page-cpsales .cp-kpis{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:12px;}
-#page-cpsales .cp-kpi{background:var(--bg);border:1px solid var(--bd);border-radius:14px;padding:16px 18px;min-width:0;}
-#page-cpsales .cp-kpi .l{font-size:12px;color:var(--tx2);}
-#page-cpsales .cp-kpi .v{font-size:24px;font-weight:800;color:var(--tx);margin-top:6px;overflow-wrap:anywhere;}
-#page-cpsales .cp-kpi.main .v{font-size:32px;color:var(--pr);}
-#page-cpsales .cp-kpi .s{font-size:12px;color:var(--tx2);margin-top:4px;}
-#page-cpsales .cp-kpis+.cp-card,#page-cpsales .cp-card{background:var(--bg);border:1px solid var(--bd);border-radius:14px;padding:14px 16px;}
+:is(#page-cpsales,#page-cprg) .cp-wrap{max-width:1440px;margin:0 auto;padding:18px 16px 80px;display:flex;flex-direction:column;gap:14px;}
+:is(#page-cpsales,#page-cprg) .cp-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+:is(#page-cpsales,#page-cprg) h2{margin:0 6px 0 0;font-size:20px;color:var(--tx);}
+:is(#page-cpsales,#page-cprg) .cp-seg{display:inline-flex;background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:3px;gap:2px;}
+:is(#page-cpsales,#page-cprg) .cp-seg button{border:0;background:transparent;color:var(--tx2);padding:6px 16px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer;}
+:is(#page-cpsales,#page-cprg) .cp-seg button.on{background:var(--pr);color:#fff;}
+:is(#page-cpsales,#page-cprg) input{background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:6px 10px;font-size:13px;}
+:is(#page-cpsales,#page-cprg) #cpstSync{margin-left:auto;font-size:12px;color:var(--tx2);}
+:is(#page-cpsales,#page-cprg) .cp-kpis{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:12px;}
+:is(#page-cpsales,#page-cprg) .cp-kpi{background:var(--bg);border:1px solid var(--bd);border-radius:14px;padding:16px 18px;min-width:0;}
+:is(#page-cpsales,#page-cprg) .cp-kpi .l{font-size:12px;color:var(--tx2);}
+:is(#page-cpsales,#page-cprg) .cp-kpi .v{font-size:24px;font-weight:800;color:var(--tx);margin-top:6px;overflow-wrap:anywhere;}
+:is(#page-cpsales,#page-cprg) .cp-kpi.main .v{font-size:32px;color:var(--pr);}
+:is(#page-cpsales,#page-cprg) .cp-kpi .s{font-size:12px;color:var(--tx2);margin-top:4px;}
+:is(#page-cpsales,#page-cprg) .cp-kpis+.cp-card,:is(#page-cpsales,#page-cprg) .cp-card{background:var(--bg);border:1px solid var(--bd);border-radius:14px;padding:14px 16px;}
 #cpstBody{display:flex;flex-direction:column;gap:14px;}
 .cp-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;color:var(--tx);font-size:14px;flex-wrap:wrap;}
 .cp-head span{font-size:12px;color:var(--tx2);}
-#page-cpsales .cp-head input{margin-left:auto;width:220px;max-width:100%;}
-#page-cpsales .cp-chart{display:flex;align-items:stretch;gap:2px;height:170px;}
-#page-cpsales .cp-bar{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;border:0;background:transparent;padding:0;cursor:pointer;border-radius:6px;}
-#page-cpsales .cp-bar:hover,#page-cpsales .cp-bar.on{background:var(--prl);}
-#page-cpsales .cp-bar i{display:block;width:70%;max-width:24px;background:var(--pr);border-radius:4px 4px 0 0;}
-#page-cpsales .cp-bar.neg i{background:#e5484d;}
-#page-cpsales .cp-bar span{font-size:10px;color:var(--tx2);margin-top:4px;line-height:14px;}
-#page-cpsales .cp-tbl{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;color:var(--tx);}
-#page-cpsales .cp-tbl th{font-size:12px;color:var(--tx2);font-weight:600;text-align:left;padding:8px 6px;border-bottom:1px solid var(--tbl-head-line);}
-#page-cpsales .cp-tbl td{padding:9px 6px;border-bottom:1px solid var(--tbl-line);vertical-align:middle;overflow-wrap:anywhere;}
-#page-cpsales .cp-tbl .r{text-align:right;font-variant-numeric:tabular-nums;}
-#page-cpsales .cp-tbl .b{font-weight:700;}
-#page-cpsales .cp-tbl td.nm small{display:block;color:var(--tx2);font-size:12px;}
-#page-cpsales .cp-tbl tr.ref td{color:#e5484d;}
-#page-cpsales .cp-tbl tr.ref em{font-style:normal;font-weight:700;}
-#page-cpsales .cp-tbl tr.click{cursor:pointer;}
-#page-cpsales .cp-tbl tbody tr:hover{background:var(--prl);}
-#page-cpsales .cp-st{font-size:12px;font-weight:700;color:var(--tx2);}
-#page-cpsales .cp-st.ok{color:var(--pr);}
-#page-cpsales .cp-empty{padding:48px 16px;text-align:center;color:var(--tx2);font-size:14px;line-height:1.9;}
-#page-cpsales .cp-warn{border:1px solid #e5484d;border-radius:10px;padding:10px 14px;color:var(--tx);font-size:13px;}
-#page-cpsales .cp-more{font-size:12px;color:var(--tx2);padding:10px 6px 0;}
+:is(#page-cpsales,#page-cprg) .cp-head input{margin-left:auto;width:220px;max-width:100%;}
+:is(#page-cpsales,#page-cprg) .cp-chart{display:flex;align-items:stretch;gap:2px;height:170px;}
+:is(#page-cpsales,#page-cprg) .cp-bar{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;border:0;background:transparent;padding:0;cursor:pointer;border-radius:6px;}
+:is(#page-cpsales,#page-cprg) .cp-bar:hover,:is(#page-cpsales,#page-cprg) .cp-bar.on{background:var(--prl);}
+:is(#page-cpsales,#page-cprg) .cp-bar i{display:block;width:70%;max-width:24px;background:var(--pr);border-radius:4px 4px 0 0;}
+:is(#page-cpsales,#page-cprg) .cp-bar.neg i{background:#e5484d;}
+:is(#page-cpsales,#page-cprg) .cp-bar span{font-size:10px;color:var(--tx2);margin-top:4px;line-height:14px;}
+:is(#page-cpsales,#page-cprg) .cp-tbl{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;color:var(--tx);}
+:is(#page-cpsales,#page-cprg) .cp-tbl th{font-size:12px;color:var(--tx2);font-weight:600;text-align:left;padding:8px 6px;border-bottom:1px solid var(--tbl-head-line);}
+:is(#page-cpsales,#page-cprg) .cp-tbl td{padding:9px 6px;border-bottom:1px solid var(--tbl-line);vertical-align:middle;overflow-wrap:anywhere;white-space:normal;}
+:is(#page-cpsales,#page-cprg) .cp-tbl .r{text-align:right;font-variant-numeric:tabular-nums;}
+:is(#page-cpsales,#page-cprg) .cp-tbl .b{font-weight:700;}
+:is(#page-cpsales,#page-cprg) .cp-tbl td.nm small{display:block;color:var(--tx2);font-size:12px;}
+:is(#page-cpsales,#page-cprg) .cp-tbl tr.ref td{color:#e5484d;}
+:is(#page-cpsales,#page-cprg) .cp-tbl tr.ref em{font-style:normal;font-weight:700;}
+:is(#page-cpsales,#page-cprg) .cp-tbl tr.click{cursor:pointer;}
+:is(#page-cpsales,#page-cprg) .cp-tbl tbody tr:hover{background:var(--prl);}
+:is(#page-cpsales,#page-cprg) .cp-st{font-size:12px;font-weight:700;color:var(--tx2);}
+:is(#page-cpsales,#page-cprg) .cp-st.ok{color:var(--pr);}
+:is(#page-cpsales,#page-cprg) .cp-empty{padding:48px 16px;text-align:center;color:var(--tx2);font-size:14px;line-height:1.9;}
+:is(#page-cpsales,#page-cprg) .cp-warn{border:1px solid #e5484d;border-radius:10px;padding:10px 14px;color:var(--tx);font-size:13px;}
+:is(#page-cpsales,#page-cprg) .cp-more{font-size:12px;color:var(--tx2);padding:10px 6px 0;}
 /* 머리줄 고정 — --cps-top(상단 메뉴 높이)·--cps-bar(버튼·검색 줄 높이)는 cpstStick()이 실제 높이로 넣는다 */
-#page-cpsales .cp-stick{position:sticky;top:var(--cps-top,134px);z-index:21;background:var(--bg);margin:-14px -16px 0;padding:14px 16px 10px;border-radius:14px 14px 0 0;}
-#page-cpsales .cp-stick .cp-head{margin:0;}
-#page-cpsales .cp-tbl thead th{position:sticky;top:calc(var(--cps-top,134px) + var(--cps-bar,0px));z-index:20;background:var(--bg);box-shadow:inset 0 -2px 0 var(--tbl-head-line);}
-#page-cpsales .cp-help{background:var(--bg);border:1px solid var(--bd);border-radius:14px;padding:12px 16px;font-size:13px;color:var(--tx);line-height:1.8;}
-#page-cpsales .cp-help summary{cursor:pointer;font-weight:700;}
-#page-cpsales .cp-help dl{display:grid;grid-template-columns:110px 1fr;gap:4px 12px;margin:10px 0 0;}
-#page-cpsales .cp-help dt{font-weight:700;color:var(--pr);}
-#page-cpsales .cp-help dd{margin:0;min-width:0;}
+:is(#page-cpsales,#page-cprg) .cp-stick{position:sticky;top:var(--cps-top,134px);z-index:21;background:var(--bg);margin:-14px -16px 0;padding:14px 16px 10px;border-radius:14px 14px 0 0;}
+:is(#page-cpsales,#page-cprg) .cp-stick .cp-head{margin:0;}
+:is(#page-cpsales,#page-cprg) .cp-tbl thead th{position:sticky;top:calc(var(--cps-top,134px) + var(--cps-bar,0px));z-index:20;background:var(--bg);box-shadow:inset 0 -2px 0 var(--tbl-head-line);}
+:is(#page-cpsales,#page-cprg) .cp-help{background:var(--bg);border:1px solid var(--bd);border-radius:14px;padding:12px 16px;font-size:13px;color:var(--tx);line-height:1.8;}
+:is(#page-cpsales,#page-cprg) .cp-help summary{cursor:pointer;font-weight:700;}
+:is(#page-cpsales,#page-cprg) .cp-help dl{display:grid;grid-template-columns:110px 1fr;gap:4px 12px;margin:10px 0 0;}
+:is(#page-cpsales,#page-cprg) .cp-help dt{font-weight:700;color:var(--pr);}
+:is(#page-cpsales,#page-cprg) .cp-help dd{margin:0;min-width:0;}
 .cp-pop{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;}
 .cp-pop .box{background:var(--bg);color:var(--tx);border-radius:14px;padding:16px 18px;width:420px;max-width:100%;max-height:85vh;overflow-y:auto;}
 .cp-pop .ln{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--bd);font-size:13px;}
@@ -10176,7 +10199,7 @@ const MENUS = [
   {id:'moeum',label:'🧮 모음전 계산기'},
   {id:'soldout',label:'🚫 품절관리'},
   {id:'logihome',label:'🏠 홈'}, {id:'logistock',label:'📦 발주건 정리'}, {id:'logibox',label:'📮 택배박스'}, {id:'logicarrot',label:'🥕 당근 판매'},
-  {id:'coupangad',label:'👥 인사관리'}, {id:'cpsales',label:'🧾 쿠팡 정산'}
+  {id:'coupangad',label:'👥 인사관리'}, {id:'cpsales',label:'🧾 쿠팡 정산'}, {id:'cprg',label:'📊 로켓그로스 분석'}
 ];
 // 매출관리 하위탭 — 각각 개별 권한 부여 가능
 const REV_SUBS = [
@@ -10198,7 +10221,7 @@ const DEPTS = [
   { id:'design', label:'디자인팀',  menus:['collab','rpt_yuhyun','rpt_bora','rpt_yeonjeong','moeum','soldout'] },
   { id:'logi',   label:'물류팀',    menus:['logihome','logistock','logibox','logicarrot'] },
   { id:'ops',    label:'운영관리',   menus:['revenue','cpsales','hist','coupangad'] },
-  { id:'growth', label:'로켓그로스', menus:['rg','rgmgmt','rgrevenue'] },
+  { id:'growth', label:'로켓그로스', menus:['rg','rgmgmt','rgrevenue','cprg'] },
 ];
 let _activeDept = null;
 let _navOrig = null, _navGroupedDept = null; // 소그룹 메뉴: 원본 항목 순서 / 현재 그룹 구성된 부서
@@ -12271,7 +12294,7 @@ function updateNavVisibility(){
 function permKeyRows(){
   const rows = [];
   MENUS.forEach(m=>{
-    if(m.id==='cpsales') return;   // 계정 지정 메뉴 — 권한표에서 제외
+    if(m.id==='cpsales' || m.id==='cprg') return;   // 계정 지정 메뉴 — 권한표에서 제외
     if(m.id==='collab'){
       rows.push({ header:'디자인팀' });
       rows.push({ key:'collab', label:'협업업무' });
@@ -12523,13 +12546,13 @@ function cpstRender(){
   _cpstRenderTable();
   cpstStick();
 }
-function cpstStick(){
-  const page=document.getElementById('page-cpsales'), nav=document.querySelector('.nav-stack'), bar=page&&page.querySelector('.cp-stick');
+function cpstStick(id='page-cpsales'){
+  const page=document.getElementById(id), nav=document.querySelector('.nav-stack'), bar=page&&page.querySelector('.cp-stick');
   if(!page || !nav || !page.classList.contains('active')) return;
   page.style.setProperty('--cps-top', (parseFloat(getComputedStyle(nav).top)||0)+nav.offsetHeight+'px');
   page.style.setProperty('--cps-bar', (bar?bar.offsetHeight:0)+'px');
 }
-window.addEventListener('resize', ()=>cpstStick());
+window.addEventListener('resize', ()=>{ cpstStick(); cpstStick('page-cprg'); });
 function _cpstRenderTable(){
   const box=document.getElementById('cpstTable'); if(!box) return;
   const s=_cpstState(), q=s.q.trim().toLowerCase();
@@ -12570,11 +12593,195 @@ function cpstSettleDetail(i){
   document.body.appendChild(d);
 }
 
+// ══════════════════════════════════════════════
+// 로켓그로스 분석(주문·재고·반품) — 조회 전용. 데이터는 사무실 NAS 의 coupang-sync 가 넣는다(supabase/coupang-rg-stage2.sql).
+//  · 메뉴 노출: 쿠팡 정산 3명 + 김종범. 실제 차단은 DB(RLS). '판매방식 비교'는 윙 매출을 볼 수 있는 3명만.
+//  · 저장 함수는 부르지 않는다.
+// ══════════════════════════════════════════════
+function cprgCanView(){
+  const u = window.__CURRENT_USER;
+  return !!u && (cpstCanView() || u.name==='김종범' || u.username==='김종범');
+}
+var _cprg = null;
+function _cprgState(){ return _cprg || (_cprg={ tab:'stock', ym:_cprgDay(0).slice(0,7), filter:'all', sort:'d30', target:30, unit:'day', q:'', data:null, wing:{}, error:'', loading:false }); }
+function _cprgDay(ago){ return new Date(Date.now()+9*3600e3-ago*864e5).toISOString().slice(0,10); }
+function cprgInit(){ if(cprgCanView()) cprgLoad(); }
+async function cprgLoad(){
+  const s=_cprgState(); if(s.loading) return;
+  s.loading=true; s.error=''; cprgRender();
+  try{
+    const since=_cprgDay(200);
+    const q=(t,c)=>sb.from(t).select(c).gte('day',since).order('day').then(({data,error})=>{ if(error) throw error; return data||[]; });
+    const inv=sb.from('coupang_rg_inventory').select('day,rows,synced_at').order('day',{ascending:false}).limit(1).then(({data,error})=>{ if(error) throw error; return data&&data[0]; });
+    const sync=sb.from('coupang_rg_status').select('*').then(({data,error})=>{ if(error) throw error; return data&&data[0]; });
+    const bdLoad=(async()=>{ const all=[]; for(let f=0;;f+=1000){ const {data,error}=await sb.from('backdata').select('id,code,name,price').order('id').range(f,f+999); if(error) throw error; all.push(...data); if(data.length<1000) return all; } })();
+    const [days,ret,invRow,status,bd]=await Promise.all([q('coupang_rg_order_days','day,orders'), q('coupang_rg_returns','day,rows'), inv, sync, bdLoad, loadRgOptionMap(), loadRgFeeMap(), loadRgPackMultiplier()]);
+    s.data={ days, ret, inv:invRow, status, bd:new Map(bd.map(r=>[String(r.id),r])) };
+    s.wing={};
+  }catch(e){ s.error=e.message||String(e); }
+  s.loading=false; cprgRender();
+}
+function cprgSet(k,v){ const s=_cprgState(); s[k]=v; if(k==='tab'){ s.q=''; s.filter='all'; } cprgRender(); }
+function cprgMove(n){ const s=_cprgState(), [y,m]=s.ym.split('-').map(Number), d=new Date(Date.UTC(y,m-1+n,1)); cprgSet('ym',d.toISOString().slice(0,7)); }
+function cprgSearch(v){ _cprgState().q=v; _cprgTable(); }
+function _cprgInfo(id, names){
+  const d=_cprgState().data, bdId=_rgOptionMap[id], bd=bdId!=null?d.bd.get(String(bdId)):null, fee=_rgFeeMap[id];
+  const name=names.get(id) || (fee&&[fee.productName,fee.optionName].filter(Boolean).join(' · ')) || (bd&&bd.name) || '옵션 '+id;
+  return { name, bd, bdId, fee, code:bd?bd.code:'' };
+}
+// 주문을 상품 줄 단위로 펼침
+function _cprgLines(){
+  const out=[];
+  _cprgState().data.days.forEach(d=>d.orders.forEach(o=>(o.orderItems||[]).forEach(i=>out.push({ day:d.day, at:Number(o.paidAt), orderId:o.orderId, id:String(i.vendorItemId), name:i.productName||'', qty:_cpstNum(i.salesQuantity), price:_cpstNum(i.unitSalesPrice) }))));
+  return out;
+}
+function _cprgStockRows(){
+  const s=_cprgState(), lines=_cprgLines(), names=new Map(), map=new Map();
+  const d0=_cprgDay(0), d1=_cprgDay(1), d7=_cprgDay(7), d14=_cprgDay(14), d30=_cprgDay(30);
+  const get=id=>{ let r=map.get(id); if(!r) map.set(id, r={ id, stock:null, today:0, y:0, d7:0, p7:0, d30:0 }); return r; };
+  ((s.data.inv&&s.data.inv.rows)||[]).forEach(x=>{ get(String(x.vendorItemId)).stock = x.stock==null?null:_cpstNum(x.stock); });
+  lines.forEach(l=>{
+    if(l.name) names.set(l.id,l.name);
+    if(l.day<d30) return;
+    const r=get(l.id);
+    if(l.day===d0){ r.today+=l.qty; return; }
+    if(l.day===d1) r.y+=l.qty;
+    if(l.day>=d7) r.d7+=l.qty; else if(l.day>=d14) r.p7+=l.qty;
+    r.d30+=l.qty;
+  });
+  return [...map.values()].map(r=>{
+    const info=_cprgInfo(r.id,names), avg=r.d7/7*0.6+r.d30/30*0.4;
+    const left=r.stock!=null && avg>0 ? r.stock/avg : null;
+    const need=r.stock!=null ? Math.max(0, Math.ceil(avg*s.target - r.stock)) : 0;
+    return Object.assign(r, { name:info.name, code:info.code, avg, left, need, idle:r.stock>0 && !r.d30 && !r.today });
+  });
+}
+function _cprgProfit(){
+  const s=_cprgState(), map=new Map(), names=new Map(), tot={sale:0,fee:0,cost:0,profit:0,qty:0}, miss={n:0,sale:0};
+  const lines=_cprgLines(); lines.forEach(l=>{ if(l.name) names.set(l.id,l.name); });
+  lines.filter(l=>l.day.startsWith(s.ym)).forEach(l=>{
+    const info=_cprgInfo(l.id,names);
+    let r=map.get(l.id); if(!r) map.set(l.id, r={ name:info.name, code:info.code, qty:0, sale:0, fee:0, cost:0, known:true, noFee:!info.fee });
+    const sale=l.price*l.qty, f=info.fee;
+    const fee=(sale*RG_COMMISSION_RATE + ((f&&f.inOutFee||0)+(f&&f.shipFee||0))*l.qty)*1.1;
+    let unit=null;
+    if(info.bd){ const ov=rgSupplyPriceAt(info.bdId,l.day); unit=ov!=null?ov:(info.bd.price!=null?Number(info.bd.price):null); }
+    r.qty+=l.qty; r.sale+=sale; r.fee+=fee;
+    if(unit!=null && unit>0) r.cost+=unit*l.qty*rgQtyMultiplier(l.id); else r.known=false;
+  });
+  const rows=[...map.values()];
+  rows.forEach(r=>{
+    r.profit=r.known ? r.sale-r.fee-r.cost : null;
+    if(r.known){ tot.sale+=r.sale; tot.fee+=r.fee; tot.cost+=r.cost; tot.profit+=r.profit; tot.qty+=r.qty; }
+    else { miss.n++; miss.sale+=r.sale; }
+  });
+  return { rows, tot, miss };
+}
+function cprgRender(){
+  const s=_cprgState(), root=document.getElementById('cprgBody'); if(!root) return;
+  const tabs=[['stock','재고·입고'],['trend','판매 추이'],['order','주문내역'],['ret','반품·취소'],['profit','수익추정']].concat(cpstCanView()?[['cmp','판매방식 비교']]:[]);
+  document.getElementById('cprgTabs').innerHTML=tabs.map(([k,l])=>`<button class="${s.tab===k?'on':''}" onclick="cprgSet('tab','${k}')">${l}</button>`).join('');
+  document.getElementById('cprgMonthBox').style.display=['order','ret','profit','cmp'].includes(s.tab)?'':'none';
+  document.getElementById('cprgMonth').value=s.ym;
+  const sync=document.getElementById('cprgSync'), st=s.data&&s.data.status;
+  sync.textContent = st ? (st.message&&st.message!=='정상'?'⚠ ':'')+'마지막 가져오기 '+(st.last_ok?new Date(st.last_ok).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}):'없음') : '';
+  sync.title = st ? st.message||'' : '';
+  if(s.loading){ root.innerHTML='<div class="cp-empty">불러오는 중…</div>'; return; }
+  if(s.error){ root.innerHTML=`<div class="cp-empty"><b>불러오지 못했습니다</b><br>${escAttr(s.error)}<br><button class="btn btn-sm" onclick="cprgLoad()">다시 시도</button></div>`; return; }
+  if(!s.data) return;
+  if(!s.data.days.length && !s.data.inv){ root.innerHTML='<div class="cp-empty">아직 가져온 로켓그로스 데이터가 없습니다.</div>'; return; }
+  const search=`<input placeholder="상품명·코드 검색" value="${escAttr(s.q)}" oninput="cprgSearch(this.value)">`;
+  const card=head=>`<div class="cp-card"><div class="cp-stick"><div class="cp-head">${head}</div></div><div id="cprgTable"></div></div>`;
+  const chip=(v,l)=>`<button class="${s.filter===v?'on':''}" onclick="cprgSet('filter','${v}')">${l}</button>`;
+  if(s.tab==='stock'){
+    const rows=_cprgStockRows(), sum=k=>rows.reduce((a,r)=>a+(r[k]||0),0);
+    const soon=rows.filter(r=>r.left!=null&&r.left<14).length, need=rows.filter(r=>r.need>0).length, idle=rows.filter(r=>r.idle).length;
+    root.innerHTML=`<div class="cp-kpis">${_cpstKpi('현재 로켓 재고',_cpstWon(sum('stock'))+'개',`${rows.filter(r=>r.stock!=null).length}개 옵션`,true)}${_cpstKpi('판매수량',_cpstWon(sum('d7'))+'개',`최근 7일 · 어제 ${_cpstWon(sum('y'))} · 오늘 ${_cpstWon(sum('today'))} · 30일 ${_cpstWon(sum('d30'))}`)}${_cpstKpi('품절 임박',soon+'개','재고가 14일 안에 끝남')}${_cpstKpi('안 팔리는 재고',idle+'개','재고는 있는데 30일 판매 0')}</div>`
+      + card(`<div class="cp-seg">${chip('all','전체')}${chip('soon','품절 임박 '+soon)}${chip('need','입고 필요 '+need)}${chip('idle','안 팔림 '+idle)}</div><label style="font-size:12px;color:var(--tx2)">목표 <input type="number" min="1" max="180" value="${s.target}" style="width:64px;margin:0" onchange="cprgSet('target',Math.max(1,Math.min(180,+this.value||30)))"> 일치</label>${search}`);
+  } else if(s.tab==='trend'){
+    const lines=_cprgLines(), key=d=>{ if(s.unit==='month') return d.slice(0,7); if(s.unit==='week'){ const t=new Date(d+'T00:00:00Z'); t.setUTCDate(t.getUTCDate()-(t.getUTCDay()+6)%7); return t.toISOString().slice(0,10); } return d; };
+    const g=new Map(); s.data.days.forEach(d=>{ if(!g.has(key(d.day))) g.set(key(d.day),{qty:0,sale:0}); });
+    lines.forEach(l=>{ const x=g.get(key(l.day)); x.qty+=l.qty; x.sale+=l.qty*l.price; });
+    const bars=[...g].slice(-(s.unit==='day'?31:s.unit==='week'?13:7)), max=Math.max(1,...bars.map(b=>b[1].qty));
+    const u=(v,l)=>`<button class="${s.unit===v?'on':''}" onclick="cprgSet('unit','${v}')">${l}</button>`;
+    root.innerHTML=`<div class="cp-card"><div class="cp-head"><div class="cp-seg">${u('day','일별')}${u('week','주별')}${u('month','월별')}</div><span style="font-size:12px;color:var(--tx2)">막대 = 판매수량 (올려 놓으면 매출)</span></div><div class="cp-chart">`
+      + bars.map(([k,v])=>`<div class="cp-bar" title="${k} · ${_cpstWon(v.qty)}개 · ${_cpstWon(v.sale)}원"><span>${_cpstWon(v.qty)}</span><i style="height:${v.qty/max*130}px"></i><span>${s.unit==='month'?+k.slice(5)+'월':+k.slice(8)}</span></div>`).join('')
+      + `</div></div><div style="height:14px"></div>` + card(`<b style="font-size:13px">상품별 변화 — 최근 7일과 그 전 7일</b>${search}`);
+  } else if(s.tab==='order'){
+    root.innerHTML=card(`<b style="font-size:13px">${s.ym} 주문</b>${search}`);
+  } else if(s.tab==='ret'){
+    root.innerHTML=card(`<b style="font-size:13px">${s.ym} 반품·취소 (접수일 기준)</b>${search}`);
+  } else if(s.tab==='profit'){
+    const {tot,miss,rows}=_cprgProfit(), rate=tot.sale?tot.profit/tot.sale*100:0, noFee=rows.filter(r=>r.noFee).length;
+    root.innerHTML=`<div class="cp-kpis">${_cpstKpi('추정 이익',_cpstWon(tot.profit)+'원',`판매액 대비 ${rate.toFixed(1)}% · 광고비·보관료 차감 전`,true)}${_cpstKpi('판매액',_cpstWon(tot.sale)+'원',_cpstWon(tot.qty)+'개')}${_cpstKpi('수수료·입출고·배송',_cpstWon(tot.fee)+'원','부가세 포함 추정')}${_cpstKpi('원가',_cpstWon(tot.cost)+'원','백데이터·로켓 공급가')}</div>`
+      + (miss.n||noFee?`<div class="cp-warn">⚠ ${miss.n?`원가를 모르는 상품 ${miss.n}개(판매액 ${_cpstWon(miss.sale)}원)는 합계에서 뺐습니다. `:''}${noFee?`입출고비·배송비가 등록 안 된 상품 ${noFee}개는 이익이 실제보다 크게 나옵니다.`:''}</div><div style="height:14px"></div>`:'')
+      + card(`<b style="font-size:13px">상품별 추정 이익</b>${search}`);
+  } else {
+    if(!s.wing[s.ym]){ root.innerHTML='<div class="cp-empty">윙 매출을 불러오는 중…</div>'; _cprgLoadWing(s.ym); return; }
+    if(s.wing[s.ym]==='busy') return;
+    root.innerHTML=card(`<b style="font-size:13px">${s.ym} 윙(판매자배송) · 로켓그로스 비교 — 상품코드 기준</b>${search}`);
+  }
+  _cprgTable(); cpstStick('page-cprg');
+}
+async function _cprgLoadWing(ym){
+  const s=_cprgState(); if(s.wing[ym]) return;
+  s.wing[ym]='busy';
+  const [y,m]=ym.split('-').map(Number);
+  const {data,error}=await sb.from('coupang_revenue_days').select('orders').gte('day',ym+'-01').lte('day',ym+'-'+new Date(Date.UTC(y,m,0)).getUTCDate());
+  if(error){ delete s.wing[ym]; s.error=error.message; }
+  else s.wing[ym]={ orders:data.flatMap(d=>d.orders) };
+  cprgRender();
+}
+function _cprgTable(){
+  const box=document.getElementById('cprgTable'); if(!box) return;
+  const s=_cprgState(), q=s.q.trim().toLowerCase(), hit=r=>!q || (r.name+' '+(r.code||'')+' '+(r.orderId||'')).toLowerCase().includes(q);
+  const na='<span style="color:var(--tx2)">-</span>', nm=r=>`<td class="nm">${escAttr(r.name)}${r.code?`<small>[${escAttr(r.code)}]</small>`:''}</td>`;
+  const n=v=>`<td class="r">${v==null?na:_cpstWon(v)}</td>`;
+  let cols, rows, tr;
+  if(s.tab==='stock'){
+    cols=[['상품'],['현재고',68],['오늘',52],['어제',52],['7일',60],['30일',64],['하루평균',72],['남은일수',76],['입고추천',76]];
+    rows=_cprgStockRows().filter(r=>s.filter==='soon'?(r.left!=null&&r.left<14):s.filter==='need'?r.need>0:s.filter==='idle'?r.idle:true);
+    rows.sort((a,b)=> s.filter==='soon'?a.left-b.left : s.filter==='need'?b.need-a.need : s.filter==='idle'?b.stock-a.stock : b.d30-a.d30);
+    tr=r=>`<tr class="${r.left!=null&&r.left<14?'ref':''}">${nm(r)}${n(r.stock)}${n(r.today)}${n(r.y)}${n(r.d7)}${n(r.d30)}<td class="r">${r.avg.toFixed(1)}</td><td class="r">${r.left==null?na:Math.floor(r.left)+'일'}</td><td class="r b">${r.need?_cpstWon(r.need):na}</td></tr>`;
+  } else if(s.tab==='trend'){
+    cols=[['상품'],['그 전 7일',84],['최근 7일',84],['증감',72],['30일',72],['현재고',72]];
+    rows=_cprgStockRows().filter(r=>r.d7||r.p7).sort((a,b)=>(b.d7-b.p7)-(a.d7-a.p7));
+    tr=r=>`<tr class="${r.d7<r.p7?'ref':''}">${nm(r)}${n(r.p7)}${n(r.d7)}<td class="r b">${r.d7>=r.p7?'▲':'▼'} ${_cpstWon(Math.abs(r.d7-r.p7))}</td>${n(r.d30)}${n(r.stock)}</tr>`;
+  } else if(s.tab==='order'){
+    cols=[['결제시각',104],['주문번호',132],['상품'],['수량',56],['단가',84],['금액',96]];
+    rows=_cprgLines().filter(l=>l.day.startsWith(s.ym)).sort((a,b)=>b.at-a.at);
+    tr=r=>`<tr><td>${new Date(r.at+9*3600e3).toISOString().slice(5,16).replace('T',' ')}</td><td>${escAttr(r.orderId)}</td>${nm(r)}${n(r.qty)}${n(r.price)}${n(r.qty*r.price)}</tr>`;
+  } else if(s.tab==='ret'){
+    const st={RU:'출고중지요청',UC:'접수',CC:'완료',PR:'쿠팡 확인요청',RELEASE_STOP_UNCHECKED:'출고중지요청',RETURNS_UNCHECKED:'반품접수',VENDOR_WAREHOUSE_CONFIRM:'입고확인',REQUEST_COUPANG_CHECK:'쿠팡 확인요청',RETURNS_COMPLETED:'반품완료'};
+    cols=[['접수일',84],['구분',52],['주문번호',132],['상품'],['수량',56],['사유',180],['상태',96]];
+    rows=s.data.ret.filter(d=>d.day.startsWith(s.ym)).flatMap(d=>d.rows.flatMap(x=>(x.items||[]).map(i=>({ day:d.day, type:x.type==='CANCEL'?'취소':'반품', orderId:x.orderId, name:i.name, qty:i.count, reason:[x.reason1,x.reason2].filter(Boolean).join(' / '), status:st[x.status]||x.status||'' })))).reverse();
+    tr=r=>`<tr><td>${r.day.slice(5)}</td><td>${r.type}</td><td>${escAttr(r.orderId)}</td>${nm(r)}${n(r.qty)}<td>${escAttr(r.reason)}</td><td>${escAttr(r.status)}</td></tr>`;
+  } else if(s.tab==='profit'){
+    cols=[['상품'],['판매수량',72],['판매액',100],['수수료·물류',96],['원가',96],['추정이익',100],['이익률',64]];
+    rows=_cprgProfit().rows.sort((a,b)=>(b.profit??-Infinity)-(a.profit??-Infinity));
+    tr=r=>`<tr class="${r.known&&r.profit<0?'ref':''}">${nm(r)}${n(r.qty)}${n(r.sale)}<td class="r">${_cpstWon(r.fee)}${r.noFee?'*':''}</td>${n(r.known?r.cost:null)}<td class="r b">${r.known?_cpstWon(r.profit):na}</td><td class="r">${r.known&&r.sale?(r.profit/r.sale*100).toFixed(0)+'%':na}</td></tr>`;
+  } else {
+    const w=s.wing[s.ym]; if(!w||w==='busy') return;
+    const g=new Map(), add=(code,name,k,qty,sale)=>{ const key=(code||name).toLowerCase(); let r=g.get(key); if(!r) g.set(key, r={ name, code, wq:0, ws:0, rq:0, rs:0 }); r[k+'q']+=qty; r[k+'s']+=sale; };
+    const names=new Map(); _cprgLines().forEach(l=>{ if(l.name) names.set(l.id,l.name); });
+    _cprgLines().filter(l=>l.day.startsWith(s.ym)).forEach(l=>{ const i=_cprgInfo(l.id,names); add(i.code, i.bd?i.bd.name:i.name, 'r', l.qty, l.qty*l.price); });
+    w.orders.forEach(o=>{ const sg=o.saleType==='REFUND'?-1:1; (o.items||[]).forEach(i=>add(String(i.externalSellerSkuCode||''), i.productName||'', 'w', sg*Math.abs(_cpstNum(i.quantity)), sg*Math.abs(_cpstNum(i.saleAmount)))); });
+    cols=[['상품'],['윙 수량',72],['윙 매출',108],['로켓 수량',76],['로켓 매출',108],['로켓 비중',76]];
+    rows=[...g.values()].sort((a,b)=>(b.ws+b.rs)-(a.ws+a.rs));
+    tr=r=>`<tr>${nm(r)}${n(r.wq)}${n(r.ws)}${n(r.rq)}${n(r.rs)}<td class="r b">${r.wq+r.rq>0?Math.round(Math.max(0,r.rq)/(Math.max(0,r.wq)+Math.max(0,r.rq))*100)+'%':na}</td></tr>`;
+  }
+  rows=rows.filter(hit);
+  const total=rows.length; rows=rows.slice(0,300);
+  box.innerHTML = total ? `<table class="cp-tbl"><colgroup>${cols.map(c=>c[1]?`<col style="width:${c[1]}px">`:'<col>').join('')}</colgroup><thead><tr>${cols.map(c=>`<th class="${c[1]&&!/주문번호|결제시각|접수일|구분|사유|상태/.test(c[0])?'r':''}">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(tr).join('')}</tbody></table>${total>rows.length?`<div class="cp-more">${total}건 중 300건 표시 — 검색해서 좁혀 보세요.</div>`:''}`
+    : '<div class="cp-empty">해당하는 내역이 없습니다.</div>';
+}
+
 // 특정 권한키의 사용자 레벨
 function _permOf(key){
   const u = window.__CURRENT_USER;
   if(!u) return 'none';
   if(key==='cpsales') return cpstCanView() ? 'view' : 'none';   // 계정 지정 메뉴 — 권한표와 무관
+  if(key==='cprg') return cprgCanView() ? 'view' : 'none';
   if(u.role==='master') return 'edit';
   return (u.perms && u.perms[key]) || 'none';
 }
@@ -17746,7 +17953,7 @@ function goPage(p){
   // 디자인팀 직원별 업무보고(rpt_*)는 협업업무(page-collab)를 직원 스코프로 재사용
   _designScopePerson = PERSON_MENUS[p] || null;
   const _pageId = PERSON_MENUS[p] ? 'collab' : p;
-  ['home','inv','sales','order','insight','rg','hist','report','revenue','price','quote','family','consign','waybill','accreq','tcb','phoneorder','retmgmt','rgmgmt','cost3day','review','knowledge','collab','calendar','rpt_yuhyun','rpt_bora','rpt_yeonjeong','moeum','soldout','logihome','logistock','logibox','logicarrot','coupangad','cpsales'].forEach(x=>{
+  ['home','inv','sales','order','insight','rg','hist','report','revenue','price','quote','family','consign','waybill','accreq','tcb','phoneorder','retmgmt','rgmgmt','cost3day','review','knowledge','collab','calendar','rpt_yuhyun','rpt_bora','rpt_yeonjeong','moeum','soldout','logihome','logistock','logibox','logicarrot','coupangad','cpsales','cprg'].forEach(x=>{
     document.getElementById('nav-'+x)?.classList.toggle('active',x===p);
     document.getElementById('page-'+x)?.classList.toggle('active',x===_pageId);
   });
@@ -17755,6 +17962,7 @@ function goPage(p){
   // 품절관리: 처음 열 때만 iframe 로드(지연 로딩)
   if(p==='soldout'){ const f=document.getElementById('soldoutFrame'); if(f && !f.getAttribute('src')){ f.addEventListener('load', ()=>_taskWireIframeF9(f)); f.setAttribute('src','soldout-mgmt.html?v=20261028c'); } }
   if(p==='cpsales') cpstInit();
+  if(p==='cprg') cprgInit();
   if(p==='home') homeOpen();
   if(p==='calendar') loadCalPage();
   if(_pageId==='collab') loadCollabPage();
@@ -17811,7 +18019,7 @@ function goPage(p){
   if(window.__CURRENT_USER) updateNavVisibility();
   _applyWriteLockUI();
   // 캘린더 페이지에서는 상단 엑셀 업로드 버튼 숨김 (해당 없음) — _applyWriteLockUI 이후 적용
-  if(_pageId==='home'||_pageId==='calendar'||_pageId==='collab'||_pageId==='logihome'||_pageId==='logistock'||_pageId==='logibox'||_pageId==='logicarrot'||_pageId==='coupangad'||_pageId==='soldout'||_pageId==='knowledge'||_pageId==='cpsales'){ const upBtn=document.getElementById('uploadTopBtn'); if(upBtn) upBtn.style.display='none'; }
+  if(_pageId==='home'||_pageId==='calendar'||_pageId==='collab'||_pageId==='logihome'||_pageId==='logistock'||_pageId==='logibox'||_pageId==='logicarrot'||_pageId==='coupangad'||_pageId==='soldout'||_pageId==='knowledge'||_pageId==='cpsales'||_pageId==='cprg'){ const upBtn=document.getElementById('uploadTopBtn'); if(upBtn) upBtn.style.display='none'; }
 }
 
 // ══════════════════════════════════════════════

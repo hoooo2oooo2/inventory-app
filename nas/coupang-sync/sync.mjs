@@ -1,4 +1,4 @@
-// 쿠팡 매출내역·지급내역 → Supabase 저장 (사무실 NAS 에서 실행, 설치 패키지 없음, Node 18 이상)
+// 쿠팡 매출내역·지급내역·로켓그로스(주문·재고) → Supabase 저장 (사무실 NAS 에서 실행, 설치 패키지 없음, Node 18 이상)
 //   node sync.mjs          : INTERVAL_HOURS 마다 계속 실행
 //   node sync.mjs --once   : 한 번만 실행
 //   node sync.mjs --check  : 쿠팡 연결만 확인(저장 안 함). 응답 "항목 이름"과 건수만 출력
@@ -26,9 +26,15 @@ const SETTLE = '/v2/providers/marketplace_openapi/apis/api/v1/settlement-histori
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }), ...a);
 
-// ── 조회 잠금 ── 쿠팡에는 아래 두 조회 주소에 GET 만 보낸다. 그 밖의 주소·방식은 보내기 전에 중단.
+// 로켓그로스 조회 주소 (2026-12-24 사용자 승인)
+const RG_BASE = `/v2/providers/rg_open_api/apis/api/v1/vendors/${encodeURIComponent(env.COUPANG_VENDOR_ID)}/rg`;
+const RG_ORDERS = RG_BASE + '/orders';
+const RG_STOCK = RG_BASE + '/inventory/summaries';
+const RETURNS = `/v2/providers/openapi/apis/api/v6/vendors/${encodeURIComponent(env.COUPANG_VENDOR_ID)}/returnRequests`;
+
+// ── 조회 잠금 ── 쿠팡에는 아래 다섯 조회 주소에 GET 만 보낸다. 그 밖의 주소·방식은 보내기 전에 중단.
 //  (상품·가격·주문을 바꾸는 요청이 실수로 추가돼도 여기서 막힌다. 이 목록은 늘리지 말 것)
-const READ_ONLY_PATHS = Object.freeze([REVENUE, SETTLE]);
+const READ_ONLY_PATHS = Object.freeze([REVENUE, SETTLE, RG_ORDERS, RG_STOCK, RETURNS]);
 // ── 저장 잠금 ── 가져온 데이터는 우리 Supabase 저장 함수로만 보낸다.
 const INGEST_ONLY = 'https://ywbekolvslixidpugepr.supabase.co/functions/v1/coupang-ingest';
 if (!CHECK && env.INGEST_URL !== INGEST_ONLY) { console.error('INGEST_URL 이 허용된 주소가 아니라 중단합니다.'); process.exit(1); }
@@ -50,12 +56,13 @@ async function coupang(path, params) {
       Authorization: `CEA algorithm=HmacSHA256, access-key=${env.COUPANG_ACCESS_KEY}, signed-date=${signed}, signature=${signature}`,
       'Content-Type': 'application/json;charset=UTF-8',
       'X-Requested-By': env.COUPANG_VENDOR_ID,
+      'X-MARKET': 'KR',
     },
     signal: AbortSignal.timeout(60000),
   });
   const text = await res.text();
   if (!res.ok) throw new Error(`쿠팡 ${res.status}: ${text.slice(0, 200)}`);
-  await sleep(300);
+  await sleep(path.startsWith(RG_BASE) ? 1300 : 300);   // 로켓그로스 주문은 분당 50회 제한
   return JSON.parse(text);
 }
 
@@ -109,6 +116,103 @@ function showNames(label, obj) {
   log(`${label} 항목:`, Object.keys(obj).join(', '));
 }
 
+// ── 로켓그로스 ── 필요한 항목만 골라 저장한다(그 밖의 항목은 버려서 고객 정보가 남지 않게).
+const pickOrder = (o) => ({
+  orderId: String(o.orderId), paidAt: Number(o.paidAt),
+  orderItems: (o.orderItems || []).map((i) => ({ vendorItemId: String(i.vendorItemId), productName: i.productName,
+    salesQuantity: Number(i.salesQuantity), unitSalesPrice: Number(i.unitSalesPrice) })),
+});
+const pickStock = (r) => ({
+  vendorItemId: String(r.vendorItemId), externalSkuId: r.externalSkuId ?? null,
+  stock: r.inventoryDetails?.totalOrderableQuantity ?? null,
+  sales30: r.salesCountMap?.SALES_COUNT_LAST_THIRTY_DAYS ?? null,
+});
+
+async function rgPages(path, params) {
+  const all = [];
+  let token = '';
+  for (let page = 0; page < 2000; page++) {
+    const body = await coupang(path, token ? { ...params, nextToken: token } : params);
+    if (!Array.isArray(body.data)) throw new Error(`로켓그로스 응답 형식이 다릅니다 (code ${body.code})`);
+    all.push(...body.data);
+    if (!body.nextToken) return all;
+    if (body.nextToken === token) throw new Error('다음 페이지 토큰이 같아 중단');
+    token = body.nextToken;
+  }
+  throw new Error('페이지가 너무 많아 중단');
+}
+
+// ── 로켓그로스 반품·취소 ── 로켓 주문번호·옵션에 해당하는 것만, 개인정보 없는 항목만 저장
+const pickReturn = (r) => ({
+  receiptId: String(r.receiptId), orderId: String(r.orderId), type: r.receiptType ?? null, status: r.receiptStatus ?? null,
+  createdAt: r.createdAt ?? null, reason1: r.cancelReasonCategory1 ?? null, reason2: r.cancelReasonCategory2 ?? null, fault: r.faultByType ?? null,
+  items: (r.returnItems || []).map((i) => ({ vendorItemId: String(i.vendorItemId), name: i.vendorItemName ?? '', count: Number(i.cancelCount ?? i.purchaseCount) })),
+});
+async function runRgReturns(from, today, orderIds, itemIds) {
+  while (from <= today) {
+    const to = addDays(from, 27) < today ? addDays(from, 27) : today;
+    const found = new Map();
+    let seen = 0;
+    for (const extra of [{ status: 'RU' }, { status: 'UC' }, { status: 'CC' }, { status: 'PR' }, { cancelType: 'CANCEL' }]) {
+      let token = '';
+      for (let page = 0; page < 500; page++) {
+        const body = await coupang(RETURNS, { createdAtFrom: from, createdAtTo: to, maxPerPage: 50, ...extra, ...(token ? { nextToken: token } : {}) });
+        if (!Array.isArray(body.data)) throw new Error(`반품 응답 형식이 다릅니다 (code ${body.code})`);
+        showNames('반품', body.data[0]); showNames('반품상품', body.data[0]?.returnItems?.[0]);
+        for (const r of body.data) {
+          seen++;
+          if (orderIds.has(String(r.orderId)) || (r.returnItems || []).some((i) => itemIds.has(String(i.vendorItemId)))) found.set(String(r.receiptId), pickReturn(r));
+        }
+        if (!body.nextToken || body.nextToken === token) break;
+        token = body.nextToken;
+      }
+    }
+    const byDay = new Map();
+    for (let d = from; d <= to; d = addDays(d, 1)) byDay.set(d, []);
+    for (const r of found.values()) byDay.get(String(r.createdAt).slice(0, 10))?.push(r);
+    const entries = [...byDay].map(([day, rows]) => ({ day, rows }));
+    for (let i = 0; i < entries.length; i += 7) await send({ kind: 'rg_returns', days: entries.slice(i, i + 7) });
+    log(`로켓 반품·취소 ${from} ~ ${to}: 쿠팡 응답 ${seen}건 중 로켓그로스 ${found.size}건 저장`);
+    from = addDays(to, 1);
+  }
+}
+
+let rgBackfilled = false;
+async function runRg() {
+  const today = kstDay(0);
+  const days = rgBackfilled ? Number(env.REFRESH_DAYS || 35) : Number(env.BACKFILL_DAYS || 92);
+  const start = addDays(today, -(days - 1));
+  let from = start;
+  const orderIds = new Set(), itemIds = new Set();
+  while (from <= today) {
+    const to = addDays(from, 27) < today ? addDays(from, 27) : today;
+    // 끝 날짜가 빠지지 않게 하루 넓게 요청한 뒤, 결제시각(한국시간)으로 날짜를 나눈다
+    const raw = await rgPages(RG_ORDERS, { paidDateFrom: from.replace(/-/g, ''), paidDateTo: addDays(to, 1).replace(/-/g, '') });
+    showNames('로켓 주문', raw[0]); showNames('로켓 주문상품', raw[0]?.orderItems?.[0]);
+    const byDay = new Map();
+    for (let d = from; d <= to; d = addDays(d, 1)) byDay.set(d, new Map());
+    for (const o of raw) {
+      const at = Number(o.paidAt);
+      if (!Number.isFinite(at) || !Array.isArray(o.orderItems)) throw new Error('로켓 주문의 결제시각·상품 항목 이름이 예상과 다릅니다');
+      byDay.get(new Date(at + 9 * 3600e3).toISOString().slice(0, 10))?.set(String(o.orderId), pickOrder(o));
+    }
+    const entries = [...byDay].map(([day, m]) => ({ day, orders: [...m.values()] }));
+    for (const e of entries) for (const o of e.orders) { orderIds.add(o.orderId); for (const i of o.orderItems) itemIds.add(i.vendorItemId); }
+    for (let i = 0; i < entries.length; i += 7) await send({ kind: 'rg_orders', days: entries.slice(i, i + 7) });
+    log(`로켓 주문 ${from} ~ ${to}: ${entries.reduce((a, e) => a + e.orders.length, 0)}건 저장`);
+    from = addDays(to, 1);
+  }
+  const stock = await rgPages(RG_STOCK, {});
+  showNames('로켓 재고', stock[0]); showNames('로켓 재고상세', stock[0]?.inventoryDetails); showNames('로켓 판매수', stock[0]?.salesCountMap);
+  const rows = stock.map(pickStock);
+  if (rows.length && rows.every((r) => r.stock === null)) throw new Error('로켓 재고 수량 항목 이름이 예상과 다릅니다');
+  await send({ kind: 'rg_inventory', day: today, rows });
+  log(`로켓 재고: ${rows.length}개 옵션 저장`);
+  for (const r of rows) itemIds.add(r.vendorItemId);
+  await runRgReturns(start, today, orderIds, itemIds);   // 마지막에 — 실패해도 주문·재고는 이미 저장됨
+  rgBackfilled = true;
+}
+
 let backfilled = false;
 async function runOnce() {
   const end = kstDay(-1);                                   // 어제까지
@@ -159,6 +263,15 @@ if (CHECK) {
     } catch (e) {
       log('실패:', safe(e.message));
       await send({ kind: 'status', ok: false, message: safe(e.message) }).catch(() => {});
+      if (ONCE) process.exitCode = 1;
+    }
+    // 로켓그로스는 따로 — 실패해도 매출·지급에는 영향 없음
+    try {
+      await runRg();
+      await send({ kind: 'status', scope: 'rg', ok: true, message: '정상' });
+    } catch (e) {
+      log('로켓 실패:', safe(e.message));
+      await send({ kind: 'status', scope: 'rg', ok: false, message: safe(e.message) }).catch(() => {});
       if (ONCE) process.exitCode = 1;
     }
     if (ONCE) break;

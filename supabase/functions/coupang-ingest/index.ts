@@ -1,6 +1,6 @@
 // 쿠팡 정산 저장 함수 — 사무실 NAS 의 coupang-sync 프로그램만 호출한다.
 //  · 인증: x-sync-token 헤더 = Secret COUPANG_SYNC_TOKEN (32자 이상). JWT 검증은 끄고 배포한다(Verify JWT off).
-//  · 쓰는 곳: coupang_revenue_days / coupang_settlement_months / coupang_sync_status 뿐. 삭제 없음.
+//  · 쓰는 곳: coupang_revenue_days / coupang_settlement_months / coupang_sync_status / coupang_rg_* 뿐. 삭제 없음.
 //  · 기존 데이터가 있는 날짜·월을 "빈 결과"로 덮어쓰지 않는다.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
   if (body.kind === 'status') {
     const row: Record<string, unknown> = { id: 1, last_try: now, message: String(body.message ?? '').slice(0, 300) };
     if (body.ok === true) row.last_ok = now;
-    const { error } = await sb.from('coupang_sync_status').upsert(row);
+    const { error } = await sb.from(body.scope === 'rg' ? 'coupang_rg_status' : 'coupang_sync_status').upsert(row);
     return error ? json({ error: error.message }, 500) : json({ ok: true });
   }
 
@@ -54,6 +54,17 @@ Deno.serve(async (req) => {
   } else if (body.kind === 'settlement' && /^\d{4}-\d{2}$/.test(body.month) && Array.isArray(body.rows)) {
     table = 'coupang_settlement_months'; key = 'month'; col = 'rows';
     entries = [{ id: body.month, list: body.rows }];
+  } else if (body.kind === 'rg_orders' && Array.isArray(body.days) && body.days.length <= 62) {
+    table = 'coupang_rg_order_days'; key = 'day'; col = 'orders';
+    entries = body.days.map((d: any) => ({ id: d?.day, list: d?.orders }));
+    if (!entries.every((e) => /^\d{4}-\d{2}-\d{2}$/.test(e.id) && Array.isArray(e.list))) return json({ error: 'bad days' }, 400);
+  } else if (body.kind === 'rg_inventory' && /^\d{4}-\d{2}-\d{2}$/.test(body.day) && Array.isArray(body.rows)) {
+    table = 'coupang_rg_inventory'; key = 'day'; col = 'rows';
+    entries = [{ id: body.day, list: body.rows }];
+  } else if (body.kind === 'rg_returns' && Array.isArray(body.days) && body.days.length <= 62) {
+    table = 'coupang_rg_returns'; key = 'day'; col = 'rows';
+    entries = body.days.map((d: any) => ({ id: d?.day, list: d?.rows }));
+    if (!entries.every((e) => /^\d{4}-\d{2}-\d{2}$/.test(e.id) && Array.isArray(e.list))) return json({ error: 'bad days' }, 400);
   } else {
     return json({ error: 'bad request' }, 400);
   }
