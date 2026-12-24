@@ -4050,6 +4050,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
   <div class="ni" id="nav-logistock" onclick="goMenu('logistock')" style="display:none;">📦 발주건 정리</div>
   <div class="ni" id="nav-logibox" onclick="goMenu('logibox')" style="display:none;">📮 택배박스</div>
   <div class="ni" id="nav-logicarrot" onclick="goMenu('logicarrot')" style="display:none;">🥕 당근 판매</div>
+  <div class="ni" id="nav-cpsales" onclick="goMenu('cpsales')" style="display:none;">🧾 쿠팡 정산</div>
   <div class="ni" id="nav-coupangad" onclick="goMenu('coupangad')" style="display:none;">👥 인사관리</div>
 </nav>
 </div>
@@ -7878,6 +7879,65 @@ html.mob-native .lcr-det-val{font-size:15px;}
 </div>
 
 <!-- ═══ 변동이력 ═══ -->
+<div class="page" id="page-cpsales">
+<style>
+#page-cpsales .cp-wrap{max-width:1440px;margin:0 auto;padding:18px 16px 80px;display:flex;flex-direction:column;gap:14px;}
+#page-cpsales .cp-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+#page-cpsales h2{margin:0 6px 0 0;font-size:20px;color:var(--tx);}
+#page-cpsales .cp-seg{display:inline-flex;background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:3px;gap:2px;}
+#page-cpsales .cp-seg button{border:0;background:transparent;color:var(--tx2);padding:6px 16px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer;}
+#page-cpsales .cp-seg button.on{background:var(--pr);color:#fff;}
+#page-cpsales input{background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:6px 10px;font-size:13px;}
+#page-cpsales #cpstSync{margin-left:auto;font-size:12px;color:var(--tx2);}
+#page-cpsales .cp-kpis{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:12px;}
+#page-cpsales .cp-kpi{background:var(--bg);border:1px solid var(--bd);border-radius:14px;padding:16px 18px;min-width:0;}
+#page-cpsales .cp-kpi .l{font-size:12px;color:var(--tx2);}
+#page-cpsales .cp-kpi .v{font-size:24px;font-weight:800;color:var(--tx);margin-top:6px;overflow-wrap:anywhere;}
+#page-cpsales .cp-kpi.main .v{font-size:32px;color:var(--pr);}
+#page-cpsales .cp-kpi .s{font-size:12px;color:var(--tx2);margin-top:4px;}
+#page-cpsales .cp-kpis+.cp-card,#page-cpsales .cp-card{background:var(--bg);border:1px solid var(--bd);border-radius:14px;padding:14px 16px;}
+#cpstBody{display:flex;flex-direction:column;gap:14px;}
+.cp-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;color:var(--tx);font-size:14px;flex-wrap:wrap;}
+.cp-head span{font-size:12px;color:var(--tx2);}
+#page-cpsales .cp-head input{margin-left:auto;width:220px;max-width:100%;}
+#page-cpsales .cp-chart{display:flex;align-items:stretch;gap:2px;height:170px;}
+#page-cpsales .cp-bar{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;border:0;background:transparent;padding:0;cursor:pointer;border-radius:6px;}
+#page-cpsales .cp-bar:hover,#page-cpsales .cp-bar.on{background:var(--prl);}
+#page-cpsales .cp-bar i{display:block;width:70%;max-width:24px;background:var(--pr);border-radius:4px 4px 0 0;}
+#page-cpsales .cp-bar.neg i{background:#e5484d;}
+#page-cpsales .cp-bar span{font-size:10px;color:var(--tx2);margin-top:4px;line-height:14px;}
+#page-cpsales .cp-tbl{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;color:var(--tx);}
+#page-cpsales .cp-tbl th{font-size:12px;color:var(--tx2);font-weight:600;text-align:left;padding:8px 6px;border-bottom:1px solid var(--tbl-head-line);}
+#page-cpsales .cp-tbl td{padding:9px 6px;border-bottom:1px solid var(--tbl-line);vertical-align:middle;overflow-wrap:anywhere;}
+#page-cpsales .cp-tbl .r{text-align:right;font-variant-numeric:tabular-nums;}
+#page-cpsales .cp-tbl .b{font-weight:700;}
+#page-cpsales .cp-tbl td.nm small{display:block;color:var(--tx2);font-size:12px;}
+#page-cpsales .cp-tbl tr.ref td{color:#e5484d;}
+#page-cpsales .cp-tbl tr.ref em{font-style:normal;font-weight:700;}
+#page-cpsales .cp-tbl tr.click{cursor:pointer;}
+#page-cpsales .cp-tbl tbody tr:hover{background:var(--prl);}
+#page-cpsales .cp-st{font-size:12px;font-weight:700;color:var(--tx2);}
+#page-cpsales .cp-st.ok{color:var(--pr);}
+#page-cpsales .cp-empty{padding:48px 16px;text-align:center;color:var(--tx2);font-size:14px;line-height:1.9;}
+#page-cpsales .cp-warn{border:1px solid #e5484d;border-radius:10px;padding:10px 14px;color:var(--tx);font-size:13px;}
+#page-cpsales .cp-more{font-size:12px;color:var(--tx2);padding:10px 6px 0;}
+.cp-pop{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;}
+.cp-pop .box{background:var(--bg);color:var(--tx);border-radius:14px;padding:16px 18px;width:420px;max-width:100%;max-height:85vh;overflow-y:auto;}
+.cp-pop .ln{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--bd);font-size:13px;}
+.cp-pop .ln span{color:var(--tx2);}
+.cp-pop .ln b{text-align:right;overflow-wrap:anywhere;}
+</style>
+<div class="cp-wrap">
+  <div class="cp-top">
+    <h2>쿠팡 정산</h2>
+    <div class="cp-seg"><button id="cpstTabRev" onclick="cpstSet('tab','rev')">매출내역</button><button id="cpstTabSet" onclick="cpstSet('tab','set')">지급내역</button></div>
+    <div><button class="btn btn-sm" onclick="cpstMove(-1)" title="이전 달">◀</button> <input type="month" id="cpstMonth" onchange="cpstSetMonth(this.value)"> <button class="btn btn-sm" onclick="cpstMove(1)" title="다음 달">▶</button></div>
+    <span id="cpstSync"></span>
+  </div>
+  <div id="cpstBody"></div>
+</div>
+</div>
+
 <div class="page" id="page-hist">
 <div class="main">
   <div class="card" style="margin-bottom:14px;">
@@ -10076,7 +10136,7 @@ const MENUS = [
   {id:'moeum',label:'🧮 모음전 계산기'},
   {id:'soldout',label:'🚫 품절관리'},
   {id:'logihome',label:'🏠 홈'}, {id:'logistock',label:'📦 발주건 정리'}, {id:'logibox',label:'📮 택배박스'}, {id:'logicarrot',label:'🥕 당근 판매'},
-  {id:'coupangad',label:'👥 인사관리'}
+  {id:'coupangad',label:'👥 인사관리'}, {id:'cpsales',label:'🧾 쿠팡 정산'}
 ];
 // 매출관리 하위탭 — 각각 개별 권한 부여 가능
 const REV_SUBS = [
@@ -10097,7 +10157,7 @@ const DEPTS = [
     ] },
   { id:'design', label:'디자인팀',  menus:['collab','rpt_yuhyun','rpt_bora','rpt_yeonjeong','moeum','soldout'] },
   { id:'logi',   label:'물류팀',    menus:['logihome','logistock','logibox','logicarrot'] },
-  { id:'ops',    label:'운영관리',   menus:['revenue','hist','coupangad'] },
+  { id:'ops',    label:'운영관리',   menus:['revenue','cpsales','hist','coupangad'] },
   { id:'growth', label:'로켓그로스', menus:['rg','rgmgmt','rgrevenue'] },
 ];
 let _activeDept = null;
@@ -12171,6 +12231,7 @@ function updateNavVisibility(){
 function permKeyRows(){
   const rows = [];
   MENUS.forEach(m=>{
+    if(m.id==='cpsales') return;   // 계정 지정 메뉴 — 권한표에서 제외
     if(m.id==='collab'){
       rows.push({ header:'디자인팀' });
       rows.push({ key:'collab', label:'협업업무' });
@@ -12202,10 +12263,144 @@ function permKeyRows(){
   return rows;
 }
 
+// ══════════════════════════════════════════════
+// 쿠팡 정산(매출내역·지급내역) — 조회 전용. 데이터는 사무실 NAS 의 nas/coupang-sync 가 넣는다(supabase/coupang-sales-stage1.sql).
+//  · 메뉴 노출: admin·조신성·전유현만(마스터라도 목록에 없으면 안 보임). 실제 차단은 DB(coupang_viewers RLS).
+//  · 최상위 상태는 var 사용 — 세션 복원 리빌이 스크립트 실행 중에 돌아도 TDZ 가 나지 않게.
+// ══════════════════════════════════════════════
+function cpstCanView(){
+  const u = window.__CURRENT_USER;
+  return !!u && (u.username==='admin' || ['조신성','전유현'].some(n=>u.name===n || u.username===n));
+}
+var _cpst = null;
+function _cpstState(){ return _cpst || (_cpst={ tab:'rev', ym:new Date(Date.now()+9*3600e3).toISOString().slice(0,7), view:'prod', day:'', q:'', days:[], settle:null, sync:null, error:'', loading:false, seq:0 }); }
+function cpstInit(){ if(cpstCanView()) cpstLoad(); }
+async function cpstLoad(){
+  const s=_cpstState(), seq=++s.seq, ym=s.ym;
+  s.loading=true; s.error=''; cpstRender();
+  try{
+    const [y,m]=ym.split('-').map(Number);
+    const last=ym+'-'+String(new Date(Date.UTC(y,m,0)).getUTCDate()).padStart(2,'0');
+    const [a,b,c]=await Promise.all([
+      sb.from('coupang_revenue_days').select('day,orders,cnt,synced_at').gte('day',ym+'-01').lte('day',last).order('day'),
+      sb.from('coupang_settlement_months').select('month,rows,cnt,synced_at').eq('month',ym).maybeSingle(),
+      sb.from('coupang_sync_status').select('last_try,last_ok,message').eq('id',1).maybeSingle()
+    ]);
+    if(seq!==s.seq) return;   // 그 사이 다른 달을 고른 경우 버림
+    const err=a.error||b.error||c.error;
+    if(err) throw err;
+    if(a.data.some(r=>!Array.isArray(r.orders) || r.orders.length!==r.cnt)) throw new Error('저장된 건수와 내용이 맞지 않습니다.');
+    s.days=a.data; s.settle=b.data; s.sync=c.data;
+  }catch(e){
+    if(seq!==s.seq) return;
+    s.days=[]; s.settle=null; s.sync=null;
+    s.error = /PGRST205|42P01/.test(e.code||'') ? 'setup' : (e.message||String(e));
+  }
+  s.loading=false; cpstRender();
+}
+function cpstMove(n){ const s=_cpstState(), [y,m]=s.ym.split('-').map(Number); cpstSetMonth(new Date(Date.UTC(y,m-1+n,1)).toISOString().slice(0,7)); }
+function cpstSetMonth(v){ if(!/^\d{4}-\d{2}$/.test(v)) return; const s=_cpstState(); s.ym=v; s.day=''; cpstLoad(); }
+function cpstSet(k,v){ _cpstState()[k]=v; cpstRender(); }
+function cpstPickDay(d){ const s=_cpstState(); s.day = s.day===d ? '' : d; cpstRender(); }
+function cpstSearch(v){ _cpstState().q=v; _cpstRenderTable(); }
+const _cpstNum = v => Number(v)||0;
+const _cpstWon = v => Math.round(v).toLocaleString();
+// 주문 → 계산용 행. 환불은 부호를 음수로 통일(응답이 양수로 오든 음수로 오든 같은 결과)
+function _cpstLines(){
+  const out=[];
+  _cpstState().days.forEach(d=>d.orders.forEach(o=>{
+    const refund=o.saleType==='REFUND', sg=v=>refund ? -Math.abs(_cpstNum(v)) : _cpstNum(v);
+    const base={ day:d.day, orderId:String(o.orderId??''), refund };
+    (o.items||[]).forEach(it=>out.push({ ...base, name:it.productName||'(상품명 없음)', opt:it.vendorItemName||'', key:String(it.vendorItemId??it.vendorItemName??it.productName??''),
+      qty:sg(it.quantity), sale:sg(it.saleAmount), fee:sg(_cpstNum(it.serviceFee)+_cpstNum(it.serviceFeeVat)), pay:sg(it.settlementAmount), ship:0 }));
+    const ship=sg(o.deliveryFee&&o.deliveryFee.settlementAmount);
+    if(ship) out.push({ ...base, name:'배송비', opt:'', key:'__ship', qty:0, sale:0, fee:0, pay:0, ship });
+  }));
+  return out;
+}
+function _cpstSum(lines){ return lines.reduce((t,l)=>{ t.qty+=l.qty; t.sale+=l.sale; t.fee+=l.fee; t.pay+=l.pay; t.ship+=l.ship; return t; },{qty:0,sale:0,fee:0,pay:0,ship:0}); }
+const _cpstKpi = (label,val,sub,main) => `<div class="cp-kpi${main?' main':''}"><div class="l">${label}</div><div class="v">${val}</div><div class="s">${sub||'&nbsp;'}</div></div>`;
+function cpstRender(){
+  const root=document.getElementById('cpstBody'); if(!root) return;
+  const s=_cpstState();
+  document.getElementById('cpstMonth').value=s.ym;
+  document.getElementById('cpstTabRev').classList.toggle('on',s.tab==='rev');
+  document.getElementById('cpstTabSet').classList.toggle('on',s.tab==='set');
+  const sy=document.getElementById('cpstSync'), sc=s.sync;
+  const t=v=>v ? new Date(v).toLocaleString('sv-SE').slice(5,16) : '-';
+  const failed=sc && sc.last_try && sc.last_try!==sc.last_ok;
+  sy.textContent = sc ? (failed ? `⚠ 가져오기 실패 ${t(sc.last_try)} · 마지막 성공 ${t(sc.last_ok)}` : `마지막 가져오기 ${t(sc.last_ok)}`) : '';
+  sy.title = failed ? (sc.message||'') : '';
+  if(s.loading){ root.innerHTML='<div class="cp-empty">불러오는 중…</div>'; return; }
+  if(s.error){ root.innerHTML = s.error==='setup'
+    ? '<div class="cp-empty"><b>연동 준비 중입니다</b><br>저장소 설정과 NAS 연결이 끝나면 여기에 표시됩니다.</div>'
+    : `<div class="cp-empty"><b>불러오지 못했습니다</b><br>${escAttr(s.error)}<br><button class="btn btn-sm" onclick="cpstLoad()">다시 시도</button></div>`; return; }
+  if(s.tab==='set'){ _cpstRenderSettle(root); return; }
+  if(!s.days.some(d=>d.cnt)){ root.innerHTML=`<div class="cp-empty">${s.ym} 매출내역이 없습니다.</div>`; return; }
+  const lines=_cpstLines(), all=_cpstSum(lines);
+  const scope=s.day ? lines.filter(l=>l.day===s.day) : lines, k=_cpstSum(scope);
+  const orders=new Set(scope.filter(l=>!l.refund).map(l=>l.orderId)).size, refunds=new Set(scope.filter(l=>l.refund).map(l=>l.orderId)).size;
+  const [y,m]=s.ym.split('-').map(Number), n=new Date(Date.UTC(y,m,0)).getUTCDate();
+  const byDay={}; lines.forEach(l=>byDay[l.day]=(byDay[l.day]||0)+l.sale);
+  const max=Math.max(1,...Object.values(byDay).map(Math.abs));
+  let bars='';
+  for(let i=1;i<=n;i++){
+    const d=s.ym+'-'+String(i).padStart(2,'0'), v=byDay[d]||0;
+    bars+=`<button class="cp-bar${s.day===d?' on':''}${v<0?' neg':''}" title="${m}월 ${i}일 · ${_cpstWon(v)}원" onclick="cpstPickDay('${d}')"><i style="height:${v?Math.max(2,Math.abs(v)/max*100):0}%"></i><span>${i}</span></button>`;
+  }
+  // 응답 항목 이름이 예상과 다르면 0원으로 보이므로 알려 준다
+  const odd = lines.some(l=>l.key!=='__ship') && !all.sale && !all.pay;
+  root.innerHTML = (odd?'<div class="cp-warn">⚠ 금액 항목을 읽지 못했습니다. 쿠팡 응답 형식 확인이 필요합니다.</div>':'')
+    + `<div class="cp-kpis">${_cpstKpi((s.day?s.day.slice(5)+' ':'')+'매출액',_cpstWon(k.sale)+'원',`${_cpstWon(k.qty)}개`,true)}${_cpstKpi('판매수수료',_cpstWon(k.fee)+'원',k.sale?`매출의 ${(k.fee/k.sale*100).toFixed(1)}%`:'')}${_cpstKpi('정산대상액',_cpstWon(k.pay+k.ship)+'원',k.ship?`배송비 ${_cpstWon(k.ship)}원 포함`:'')}${_cpstKpi('주문',_cpstWon(orders)+'건',refunds?`환불 ${refunds}건`:'환불 없음')}</div>
+    <div class="cp-card"><div class="cp-head"><b>일별 매출액</b><span>매출인식일 기준 · 최고 ${_cpstWon(max)}원 · 막대를 누르면 그날만 보기</span></div><div class="cp-chart">${bars}</div></div>
+    <div class="cp-card"><div class="cp-head"><div class="cp-seg"><button class="${s.view==='prod'?'on':''}" onclick="cpstSet('view','prod')">상품별</button><button class="${s.view==='order'?'on':''}" onclick="cpstSet('view','order')">주문별</button></div>${s.day?`<button class="btn btn-sm" onclick="cpstPickDay('${s.day}')">${s.day.slice(5)} ✕ 전체 보기</button>`:''}<input id="cpstQ" placeholder="상품명·옵션·주문번호 검색" value="${escAttr(s.q)}" oninput="cpstSearch(this.value)"></div><div id="cpstTable"></div></div>`;
+  _cpstRenderTable();
+}
+function _cpstRenderTable(){
+  const box=document.getElementById('cpstTable'); if(!box) return;
+  const s=_cpstState(), q=s.q.trim().toLowerCase();
+  let lines=_cpstLines().filter(l=>!s.day || l.day===s.day);
+  if(q) lines=lines.filter(l=>(l.name+' '+l.opt+' '+l.orderId).toLowerCase().includes(q));
+  const byOrder=s.view==='order';
+  let rows=lines;
+  if(!byOrder){
+    const g=new Map();
+    lines.filter(l=>l.key!=='__ship').forEach(l=>{ const r=g.get(l.key); if(r){ r.qty+=l.qty; r.sale+=l.sale; r.fee+=l.fee; r.pay+=l.pay; } else g.set(l.key,{...l}); });
+    rows=[...g.values()].sort((a,b)=>b.sale-a.sale);
+  } else rows=[...lines].sort((a,b)=>b.day.localeCompare(a.day));
+  const total=rows.length; rows=rows.slice(0,300);
+  box.innerHTML = total ? `<table class="cp-tbl"><colgroup>${byOrder?'<col style="width:62px"><col style="width:136px">':''}<col><col style="width:64px"><col style="width:106px"><col style="width:92px"><col style="width:106px"></colgroup>
+    <thead><tr>${byOrder?'<th>인식일</th><th>주문번호</th>':''}<th>상품</th><th class="r">수량</th><th class="r">매출액</th><th class="r">수수료</th><th class="r">정산금액</th></tr></thead><tbody>`
+    + rows.map(l=>`<tr class="${l.refund&&byOrder?'ref':''}">${byOrder?`<td>${l.day.slice(5)}</td><td>${escAttr(l.orderId)}</td>`:''}<td class="nm">${l.refund&&byOrder?'<em>환불</em> ':''}${escAttr(l.name)}${l.opt?`<small>${escAttr(l.opt)}</small>`:''}</td><td class="r">${_cpstWon(l.qty)}</td><td class="r">${_cpstWon(l.sale)}</td><td class="r">${_cpstWon(l.fee)}</td><td class="r b">${_cpstWon(l.pay+l.ship)}</td></tr>`).join('')
+    + `</tbody></table>${total>rows.length?`<div class="cp-more">${total.toLocaleString()}행 중 300행 표시 — 검색하거나 날짜를 골라 좁혀 보세요. (위 합계는 전체 기준)</div>`:''}`
+    : '<div class="cp-empty">해당하는 내역이 없습니다.</div>';
+}
+function _cpstRenderSettle(root){
+  const s=_cpstState(), rows=(s.settle&&s.settle.rows)||[];
+  if(!rows.length){ root.innerHTML=`<div class="cp-empty">${s.ym} 매출분의 지급내역이 없습니다.</div>`; return; }
+  const TYPE={MONTHLY:'월정산',WEEKLY:'주정산',ADDITIONAL:'추가지급',RESERVE:'최종액(유보분)'}, STAT={DONE:'지급완료',SUBJECT:'지급예정'};
+  const sum=list=>list.reduce((a,r)=>a+_cpstNum(r.finalAmount),0);
+  const done=rows.filter(r=>r.status==='DONE'), wait=rows.filter(r=>r.status!=='DONE');
+  root.innerHTML=`<div class="cp-kpis">${_cpstKpi('최종 지급액 합계',_cpstWon(sum(rows))+'원',`${s.ym} 매출분`,true)}${_cpstKpi('지급완료',_cpstWon(sum(done))+'원',`${done.length}건`)}${_cpstKpi('지급예정·기타',_cpstWon(sum(wait))+'원',`${wait.length}건`)}${_cpstKpi('총 판매액',_cpstWon(rows.reduce((a,r)=>a+_cpstNum(r.totalSale),0))+'원','')}</div>
+  <div class="cp-card"><div class="cp-head"><b>지급 일정</b><span>행을 누르면 공제 항목 전체</span></div><table class="cp-tbl"><colgroup><col style="width:100px"><col><col style="width:96px"><col style="width:126px"><col style="width:126px"><col style="width:132px"><col style="width:82px"></colgroup>
+  <thead><tr><th>지급일</th><th>매출인식 기간</th><th>구분</th><th class="r">총 판매액</th><th class="r">정산대상액</th><th class="r">최종 지급액</th><th>상태</th></tr></thead><tbody>`
+  + rows.map((r,i)=>({r,i})).sort((a,b)=>String(a.r.settlementDate).localeCompare(String(b.r.settlementDate))).map(({r,i})=>`<tr class="click" onclick="cpstSettleDetail(${i})"><td>${escAttr(r.settlementDate||'-')}</td><td class="nm">${escAttr(r.revenueRecognitionDateFrom||'')} ~ ${escAttr(r.revenueRecognitionDateTo||'')}</td><td>${escAttr(TYPE[r.settlementType]||r.settlementType||'-')}</td><td class="r">${_cpstWon(_cpstNum(r.totalSale))}</td><td class="r">${_cpstWon(_cpstNum(r.settlementTargetAmount))}</td><td class="r b">${_cpstWon(_cpstNum(r.finalAmount))}</td><td><span class="cp-st${r.status==='DONE'?' ok':''}">${escAttr(STAT[r.status]||r.status||'-')}</span></td></tr>`).join('')
+  + '</tbody></table></div>';
+}
+function cpstSettleDetail(i){
+  const r=_cpstState().settle?.rows?.[i]; if(!r) return;
+  const L={ settlementType:'구분', settlementDate:'지급일', revenueRecognitionYearMonth:'매출인식월', revenueRecognitionDateFrom:'인식 시작일', revenueRecognitionDateTo:'인식 종료일', totalSale:'총 판매액', serviceFee:'판매수수료', settlementTargetAmount:'정산대상액', settlementAmount:'지급비율 적용액', lastAmount:'유보액', pendingReleasedAmount:'지급보류 해제액', sellerDiscountCoupon:'판매자 즉시할인쿠폰', downloadableCoupon:'다운로드쿠폰', sellerServiceFee:'서버 이용료', courantee:'쿠런티 수수료', deductionAmount:'전담택배비 등 공제', debtOfLastWeek:'전주 채무', finalAmount:'최종 지급액', status:'상태' };
+  const d=document.createElement('div'); d.className='cp-pop'; d.onclick=e=>{ if(e.target===d || e.target.closest('.x')) d.remove(); };
+  d.innerHTML=`<div class="box"><div class="cp-head"><b>지급 상세</b><button class="btn btn-sm x">닫기</button></div>`
+    + Object.entries(r).filter(([,v])=>v!==null && typeof v!=='object').map(([k,v])=>`<div class="ln"><span>${escAttr(L[k]||k)}</span><b>${typeof v==='number'?v.toLocaleString():escAttr(v)}</b></div>`).join('')+'</div>';
+  document.body.appendChild(d);
+}
+
 // 특정 권한키의 사용자 레벨
 function _permOf(key){
   const u = window.__CURRENT_USER;
   if(!u) return 'none';
+  if(key==='cpsales') return cpstCanView() ? 'view' : 'none';   // 계정 지정 메뉴 — 권한표와 무관
   if(u.role==='master') return 'edit';
   return (u.perms && u.perms[key]) || 'none';
 }
@@ -17377,7 +17572,7 @@ function goPage(p){
   // 디자인팀 직원별 업무보고(rpt_*)는 협업업무(page-collab)를 직원 스코프로 재사용
   _designScopePerson = PERSON_MENUS[p] || null;
   const _pageId = PERSON_MENUS[p] ? 'collab' : p;
-  ['home','inv','sales','order','insight','rg','hist','report','revenue','price','quote','family','consign','waybill','accreq','tcb','phoneorder','retmgmt','rgmgmt','cost3day','review','knowledge','collab','calendar','rpt_yuhyun','rpt_bora','rpt_yeonjeong','moeum','soldout','logihome','logistock','logibox','logicarrot','coupangad'].forEach(x=>{
+  ['home','inv','sales','order','insight','rg','hist','report','revenue','price','quote','family','consign','waybill','accreq','tcb','phoneorder','retmgmt','rgmgmt','cost3day','review','knowledge','collab','calendar','rpt_yuhyun','rpt_bora','rpt_yeonjeong','moeum','soldout','logihome','logistock','logibox','logicarrot','coupangad','cpsales'].forEach(x=>{
     document.getElementById('nav-'+x)?.classList.toggle('active',x===p);
     document.getElementById('page-'+x)?.classList.toggle('active',x===_pageId);
   });
@@ -17385,6 +17580,7 @@ function goPage(p){
   if(p==='coupangad'){ const f=document.getElementById('coupangAdFrame'); if(f && !f.getAttribute('src')){ f.addEventListener('load', ()=>_taskWireIframeF9(f)); f.setAttribute('src','coupang-ad-dashboard.html?v=20260709a'); } }
   // 품절관리: 처음 열 때만 iframe 로드(지연 로딩)
   if(p==='soldout'){ const f=document.getElementById('soldoutFrame'); if(f && !f.getAttribute('src')){ f.addEventListener('load', ()=>_taskWireIframeF9(f)); f.setAttribute('src','soldout-mgmt.html?v=20261028c'); } }
+  if(p==='cpsales') cpstInit();
   if(p==='home') homeOpen();
   if(p==='calendar') loadCalPage();
   if(_pageId==='collab') loadCollabPage();
@@ -17437,11 +17633,11 @@ function goPage(p){
   if(p==='moeum') moeumInit();
   // 매출관리/단가계산기/견적서 탭에서는 사이렌 버튼 숨김 (다른 탭에서는 updateFloat로 자동 복원)
   const fw=document.getElementById('floatWrap');
-  if(fw) fw.style.visibility = (_pageId==='revenue'||_pageId==='price'||_pageId==='quote'||_pageId==='collab'||_pageId==='calendar'||_pageId==='logihome'||_pageId==='logistock'||_pageId==='logibox'||_pageId==='logicarrot'||_pageId==='coupangad'||_pageId==='moeum'||_pageId==='soldout') ? 'hidden' : '';
+  if(fw) fw.style.visibility = (_pageId==='revenue'||_pageId==='price'||_pageId==='quote'||_pageId==='collab'||_pageId==='calendar'||_pageId==='logihome'||_pageId==='logistock'||_pageId==='logibox'||_pageId==='logicarrot'||_pageId==='coupangad'||_pageId==='moeum'||_pageId==='soldout'||_pageId==='cpsales') ? 'hidden' : '';
   if(window.__CURRENT_USER) updateNavVisibility();
   _applyWriteLockUI();
   // 캘린더 페이지에서는 상단 엑셀 업로드 버튼 숨김 (해당 없음) — _applyWriteLockUI 이후 적용
-  if(_pageId==='home'||_pageId==='calendar'||_pageId==='collab'||_pageId==='logihome'||_pageId==='logistock'||_pageId==='logibox'||_pageId==='logicarrot'||_pageId==='coupangad'||_pageId==='soldout'||_pageId==='knowledge'){ const upBtn=document.getElementById('uploadTopBtn'); if(upBtn) upBtn.style.display='none'; }
+  if(_pageId==='home'||_pageId==='calendar'||_pageId==='collab'||_pageId==='logihome'||_pageId==='logistock'||_pageId==='logibox'||_pageId==='logicarrot'||_pageId==='coupangad'||_pageId==='soldout'||_pageId==='knowledge'||_pageId==='cpsales'){ const upBtn=document.getElementById('uploadTopBtn'); if(upBtn) upBtn.style.display='none'; }
 }
 
 // ══════════════════════════════════════════════
