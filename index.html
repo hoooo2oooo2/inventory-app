@@ -7894,6 +7894,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
         <dt>판매수량</dt><dd>결제일(한국시간) 기준 주문 수량입니다. 7일·30일은 <b>어제까지</b>이고 ‘오늘’은 가져온 시각까지입니다. 취소·반품은 빼지 않은 수량입니다.</dd>
         <dt>하루 평균</dt><dd>최근 7일 평균 60% + 최근 30일 평균 40%</dd>
         <dt>입고 추천</dt><dd>하루 평균 × 목표 일수 − 현재 재고. 입고 중인 수량은 반영하지 않으니 확인 후 보내세요.</dd>
+        <dt>재고 상태</dt><dd><b style="color:#e5484d">빨간 줄</b>은 <b>14일 안에 재고가 떨어질 것 같은 상품</b>입니다(남은일수 = 현재고 ÷ 하루평균).<br><b>품절</b> 재고 0 · <b>입고 임박</b> 14일 미만 · <b>입고 필요</b> 14일 이상이지만 목표 일수에 모자람 · <b>여유</b> 목표 일수만큼 있음 · <b>판매 없음</b> 최근 30일 판매 0. 주문내역의 상태는 <b>주문 당시가 아닌 지금</b> 재고 기준입니다.</dd>
         <dt>취소·반품</dt><dd>쿠팡 API로는 <b>로켓그로스의 주문별 취소·반품·교환을 확인할 수 없습니다.</b> 상품별 수량은 ‘로켓그로스 매출’에 올린 셀러인사이트 자료의 ‘취소’ 값이라 <b>올린 날짜까지만</b> 나옵니다.</dd>
         <dt>수익추정</dt><dd><b>판매액 − (수수료 10.8% + 입출고비 + 배송비)×1.1 − 원가</b>. 입출고비·배송비는 ‘로켓그로스 매출’에 올린 마진 리스트 값입니다. 취소·반품 수량은 <b>셀러인사이트를 올린 날짜만</b> 뺍니다. <b>보관료·광고비·반품 회수 비용은 반영하지 않습니다</b>(쿠팡 API로 받지 못합니다).</dd>
         <dt>저장 기간</dt><dd>처음 가져온 날의 약 3개월 전부터 쌓입니다.</dd>
@@ -7940,6 +7941,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
 :is(#page-cpsales,#page-cprg) .cp-tbl tr.ref em{font-style:normal;font-weight:700;}
 :is(#page-cpsales,#page-cprg) .cp-tbl tr.click{cursor:pointer;}
 :is(#page-cpsales,#page-cprg) .cp-tbl tbody tr:hover{background:var(--prl);}
+:is(#page-cpsales,#page-cprg) .cp-badge{display:inline-block;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:700;white-space:nowrap;}
 :is(#page-cpsales,#page-cprg) .cp-st{font-size:12px;font-weight:700;color:var(--tx2);}
 :is(#page-cpsales,#page-cprg) .cp-st.ok{color:var(--pr);}
 :is(#page-cpsales,#page-cprg) .cp-empty{padding:48px 16px;text-align:center;color:var(--tx2);font-size:14px;line-height:1.9;}
@@ -12671,6 +12673,16 @@ function _cprgStockRows(){
     return Object.assign(r, { name:info.name, code:info.code, avg, left, need, idle:r.stock>0 && !r.d30 && !r.today });
   });
 }
+// 재고 상태 표시 — 빨간 줄 = 품절·입고 임박(14일 안에 재고 소진 예상)
+function _cprgBadge(r){
+  if(!r || r.stock==null) return '<span style="color:var(--tx2)">-</span>';
+  const [t,bg,fg] = !r.avg ? ['판매 없음','#6b7280','#fff']
+    : r.stock<=0 ? ['품절','#8b1e22','#fff']
+    : r.left<14 ? ['입고 임박','#d93036','#fff']
+    : r.need>0 ? ['입고 필요','#f5a524','#1a1a1a']
+    : ['여유','#1f7a4d','#fff'];
+  return `<span class="cp-badge" style="background:${bg};color:${fg}">${t}</span>`;
+}
 function _cprgProfit(){
   const s=_cprgState(), map=new Map(), names=new Map(), tot={sale:0,fee:0,cost:0,profit:0,qty:0}, miss={n:0,sale:0};
   const lines=_cprgLines(); lines.forEach(l=>{ if(l.name) names.set(l.id,l.name); });
@@ -12765,18 +12777,19 @@ function _cprgTable(){
   const n=v=>`<td class="r">${v==null?na:_cpstWon(v)}</td>`;
   let cols, rows, tr;
   if(s.tab==='stock'){
-    cols=[['상품'],['현재고',68],['오늘',52],['어제',52],['7일',60],['30일',64],['하루평균',72],['남은일수',76],['입고추천',76]];
+    cols=[['상품'],['현재고',68],['오늘',52],['어제',52],['7일',60],['30일',64],['하루평균',72],['남은일수',76],['입고추천',76],['상태',84]];
     rows=_cprgStockRows().filter(r=>s.filter==='soon'?(r.left!=null&&r.left<14):s.filter==='need'?r.need>0:s.filter==='idle'?r.idle:true);
     rows.sort((a,b)=> s.filter==='soon'?a.left-b.left : s.filter==='need'?b.need-a.need : s.filter==='idle'?b.stock-a.stock : b.d30-a.d30);
-    tr=r=>`<tr class="${r.left!=null&&r.left<14?'ref':''}">${nm(r)}${n(r.stock)}${n(r.today)}${n(r.y)}${n(r.d7)}${n(r.d30)}<td class="r">${r.avg.toFixed(1)}</td><td class="r">${r.left==null?na:Math.floor(r.left)+'일'}</td><td class="r b">${r.need?_cpstWon(r.need):na}</td></tr>`;
+    tr=r=>`<tr class="${r.left!=null&&r.left<14?'ref':''}">${nm(r)}${n(r.stock)}${n(r.today)}${n(r.y)}${n(r.d7)}${n(r.d30)}<td class="r">${r.avg.toFixed(1)}</td><td class="r">${r.left==null?na:Math.floor(r.left)+'일'}</td><td class="r b">${r.need?_cpstWon(r.need):na}</td><td>${_cprgBadge(r)}</td></tr>`;
   } else if(s.tab==='trend'){
     cols=[['상품'],['그 전 7일',84],['최근 7일',84],['증감',72],['30일',72],['현재고',72]];
     rows=_cprgStockRows().filter(r=>r.d7||r.p7).sort((a,b)=>(b.d7-b.p7)-(a.d7-a.p7));
     tr=r=>`<tr class="${r.d7<r.p7?'ref':''}">${nm(r)}${n(r.p7)}${n(r.d7)}<td class="r b">${r.d7>=r.p7?'▲':'▼'} ${_cpstWon(Math.abs(r.d7-r.p7))}</td>${n(r.d30)}${n(r.stock)}</tr>`;
   } else if(s.tab==='order'){
-    cols=[['결제시각',104],['주문번호',132],['상품'],['수량',56],['단가',84],['금액',96]];
+    cols=[['결제시각',104],['주문번호',132],['상품'],['수량',56],['단가',84],['금액',96],['재고 상태',84]];
+    const stockOf=new Map(_cprgStockRows().map(r=>[r.id,r]));
     rows=_cprgLines().filter(l=>l.day.startsWith(s.ym)).sort((a,b)=>b.at-a.at);
-    tr=r=>`<tr><td>${new Date(r.at+9*3600e3).toISOString().slice(5,16).replace('T',' ')}</td><td>${escAttr(r.orderId)}</td>${nm(r)}${n(r.qty)}${n(r.price)}${n(r.qty*r.price)}</tr>`;
+    tr=r=>`<tr><td>${new Date(r.at+9*3600e3).toISOString().slice(5,16).replace('T',' ')}</td><td>${escAttr(r.orderId)}</td>${nm(r)}${n(r.qty)}${n(r.price)}${n(r.qty*r.price)}<td>${_cprgBadge(stockOf.get(r.id))}</td></tr>`;
   } else if(s.tab==='ret'){
     cols=[['상품'],['취소 전 판매',96],['취소·반품',84],['비율',64],['취소 금액',108]];
     rows=_cprgCancelRows().filter(r=>r.cancel).sort((a,b)=>b.cancel-a.cancel);
@@ -12796,6 +12809,8 @@ function _cprgTable(){
     tr=r=>`<tr>${nm(r)}${n(r.wq)}${n(r.ws)}${n(r.rq)}${n(r.rs)}<td class="r b">${r.wq+r.rq>0?Math.round(Math.max(0,r.rq)/(Math.max(0,r.wq)+Math.max(0,r.rq))*100)+'%':na}</td></tr>`;
   }
   rows=rows.filter(hit);
+  // 상품 칸이 지나치게 넓어지지 않게, 화면 폭을 열 구성에 맞춘다(좁은 창에서는 그대로 줄어듦)
+  box.closest('.cp-wrap').style.maxWidth=Math.max(880, cols.reduce((a,c)=>a+(c[1]||0),0)+440)+'px';
   const total=rows.length; rows=rows.slice(0,300);
   box.innerHTML = total ? `<table class="cp-tbl"><colgroup>${cols.map(c=>c[1]?`<col style="width:${c[1]}px">`:'<col>').join('')}</colgroup><thead><tr>${cols.map(c=>`<th class="${c[1]&&!/주문번호|결제시각|접수일|구분|사유|상태/.test(c[0])?'r':''}">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(tr).join('')}</tbody></table>${total>rows.length?`<div class="cp-more">${total}건 중 300건 표시 — 검색해서 좁혀 보세요.</div>`:''}`
     : '<div class="cp-empty">해당하는 내역이 없습니다.</div>';
