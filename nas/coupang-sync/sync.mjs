@@ -180,7 +180,9 @@ async function runRgReturns(from, today, orderIds, itemIds) {
     for (const extra of [{ status: 'RU' }, { status: 'UC' }, { status: 'CC' }, { status: 'PR' }, { cancelType: 'CANCEL' }]) {
       for (const r of await returnRows(from, to, extra)) {
         seen++;
-        if (orderIds.has(String(r.orderId)) || (r.returnItems || []).some((i) => itemIds.has(String(i.vendorItemId)))) found.set(String(r.receiptId), pickReturn(r));
+        // 주문번호가 같아도 상품이 윙(판매자배송)이면 제외 — 로켓 옵션번호가 있는 상품 줄만 저장
+        const items = (r.returnItems || []).filter((i) => itemIds.has(String(i.vendorItemId)));
+        if (items.length) found.set(String(r.receiptId), pickReturn({ ...r, returnItems: items }));
       }
     }
     const byDay = new Map();
