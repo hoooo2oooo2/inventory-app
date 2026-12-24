@@ -61,8 +61,8 @@ Deno.serve(async (req) => {
   } else if (body.kind === 'rg_inventory' && /^\d{4}-\d{2}-\d{2}$/.test(body.day) && Array.isArray(body.rows)) {
     table = 'coupang_rg_inventory'; key = 'day'; col = 'rows';
     entries = [{ id: body.day, list: body.rows }];
-  } else if (body.kind === 'rg_returns' && Array.isArray(body.days) && body.days.length <= 62) {
-    table = 'coupang_rg_returns'; key = 'day'; col = 'rows';
+  } else if ((body.kind === 'rg_returns' || body.kind === 'rg_exchanges') && Array.isArray(body.days) && body.days.length <= 62) {
+    table = 'coupang_' + body.kind; key = 'day'; col = 'rows';
     entries = body.days.map((d: any) => ({ id: d?.day, list: d?.rows }));
     if (!entries.every((e) => /^\d{4}-\d{2}-\d{2}$/.test(e.id) && Array.isArray(e.list))) return json({ error: 'bad days' }, 400);
   } else {

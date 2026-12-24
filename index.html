@@ -7894,6 +7894,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
         <dt>판매수량</dt><dd>결제일(한국시간) 기준 주문 수량입니다. 7일·30일은 <b>어제까지</b>이고 ‘오늘’은 가져온 시각까지입니다. 취소·반품은 빼지 않은 수량입니다.</dd>
         <dt>하루 평균</dt><dd>최근 7일 평균 60% + 최근 30일 평균 40%</dd>
         <dt>입고 추천</dt><dd>하루 평균 × 목표 일수 − 현재 재고. 입고 중인 수량은 반영하지 않으니 확인 후 보내세요.</dd>
+        <dt>주문별 현황</dt><dd>한 줄 = 한 주문의 상품 하나입니다. 구매·취소·반품·교환 수량을 봅니다. 고객 정보는 저장하지 않아 <b>같은 사람의 다른 주문은 서로 묶을 수 없습니다.</b> 반품·교환은 접수된 수량(진행 중 포함)입니다.</dd>
         <dt>수익추정</dt><dd><b>판매액 − (수수료 10.8% + 입출고비 + 배송비)×1.1 − 원가</b>. 입출고비·배송비는 ‘로켓그로스 매출’에 올린 마진 리스트 값입니다. <b>보관료·광고비·반품 비용은 빠져 있습니다</b>(쿠팡 API로 받지 못합니다).</dd>
         <dt>저장 기간</dt><dd>처음 가져온 날의 약 3개월 전부터 쌓입니다.</dd>
       </dl>
@@ -12615,8 +12616,8 @@ async function cprgLoad(){
     const inv=sb.from('coupang_rg_inventory').select('day,rows,synced_at').order('day',{ascending:false}).limit(1).then(({data,error})=>{ if(error) throw error; return data&&data[0]; });
     const sync=sb.from('coupang_rg_status').select('*').then(({data,error})=>{ if(error) throw error; return data&&data[0]; });
     const bdLoad=(async()=>{ const all=[]; for(let f=0;;f+=1000){ const {data,error}=await sb.from('backdata').select('id,code,name,price').order('id').range(f,f+999); if(error) throw error; all.push(...data); if(data.length<1000) return all; } })();
-    const [days,ret,invRow,status,bd]=await Promise.all([q('coupang_rg_order_days','day,orders'), q('coupang_rg_returns','day,rows'), inv, sync, bdLoad, loadRgOptionMap(), loadRgFeeMap(), loadRgPackMultiplier()]);
-    s.data={ days, ret, inv:invRow, status, bd:new Map(bd.map(r=>[String(r.id),r])) };
+    const [days,ret,exc,invRow,status,bd]=await Promise.all([q('coupang_rg_order_days','day,orders'), q('coupang_rg_returns','day,rows'), q('coupang_rg_exchanges','day,rows'), inv, sync, bdLoad, loadRgOptionMap(), loadRgFeeMap(), loadRgPackMultiplier()]);
+    s.data={ days, ret, exc, inv:invRow, status, bd:new Map(bd.map(r=>[String(r.id),r])) };
     s.wing={};
   }catch(e){ s.error=e.message||String(e); }
   s.loading=false; cprgRender();
@@ -12634,6 +12635,26 @@ function _cprgLines(){
   const out=[];
   _cprgState().data.days.forEach(d=>d.orders.forEach(o=>(o.orderItems||[]).forEach(i=>out.push({ day:d.day, at:Number(o.paidAt), orderId:o.orderId, id:String(i.vendorItemId), name:i.productName||'', qty:_cpstNum(i.salesQuantity), price:_cpstNum(i.unitSalesPrice) }))));
   return out;
+}
+// 반품·취소·교환을 상품 줄 단위로
+function _cprgClaims(){
+  const d=_cprgState().data, out=[];
+  const add=(list,typeOf,reasonOf)=>(list||[]).forEach(day=>day.rows.forEach(x=>(x.items||[]).forEach(i=>out.push({ day:day.day, type:typeOf(x), orderId:String(x.orderId), id:String(i.vendorItemId), name:i.name||'', qty:_cpstNum(i.count), reason:reasonOf(x), status:x.status }))));
+  add(d.ret, x=>x.type==='CANCEL'?'취소':'반품', x=>[x.reason1,x.reason2].filter(Boolean).join(' / '));
+  add(d.exc, ()=>'교환', x=>x.reason||'');
+  return out;
+}
+// 그 달 주문의 상품 줄 + 취소·반품·교환 수량(접수가 다음 달이어도 주문 줄에 붙인다)
+function _cprgOrderRows(){
+  const s=_cprgState(), rows=_cprgLines().filter(l=>l.day.startsWith(s.ym)).sort((a,b)=>b.at-a.at).map(l=>({ ...l, cancel:0, back:0, swap:0 }));
+  const byItem=new Map(), byOrder=new Map();
+  rows.forEach(r=>{ byItem.set(r.orderId+'|'+r.id, r); if(!byOrder.has(r.orderId)) byOrder.set(r.orderId,[]); byOrder.get(r.orderId).push(r); });
+  _cprgClaims().forEach(c=>{
+    // 옵션번호가 안 맞으면 상품이 하나뿐인 주문에만 붙인다
+    const only=byOrder.get(c.orderId), r=byItem.get(c.orderId+'|'+c.id) || (only && only.length===1 ? only[0] : null);
+    if(r) r[c.type==='취소'?'cancel':c.type==='반품'?'back':'swap']+=c.qty;
+  });
+  return rows;
 }
 function _cprgStockRows(){
   const s=_cprgState(), lines=_cprgLines(), names=new Map(), map=new Map();
@@ -12679,7 +12700,7 @@ function _cprgProfit(){
 }
 function cprgRender(){
   const s=_cprgState(), root=document.getElementById('cprgBody'); if(!root) return;
-  const tabs=[['stock','재고·입고'],['trend','판매 추이'],['order','주문내역'],['ret','반품·취소'],['profit','수익추정']].concat(cpstCanView()?[['cmp','판매방식 비교']]:[]);
+  const tabs=[['stock','재고·입고'],['trend','판매 추이'],['order','주문별 현황'],['ret','반품·교환·취소'],['profit','수익추정']].concat(cpstCanView()?[['cmp','판매방식 비교']]:[]);
   document.getElementById('cprgTabs').innerHTML=tabs.map(([k,l])=>`<button class="${s.tab===k?'on':''}" onclick="cprgSet('tab','${k}')">${l}</button>`).join('');
   document.getElementById('cprgMonthBox').style.display=['order','ret','profit','cmp'].includes(s.tab)?'':'none';
   document.getElementById('cprgMonth').value=s.ym;
@@ -12708,9 +12729,11 @@ function cprgRender(){
       + bars.map(([k,v])=>`<div class="cp-bar" title="${k} · ${_cpstWon(v.qty)}개 · ${_cpstWon(v.sale)}원"><span>${_cpstWon(v.qty)}</span><i style="height:${v.qty/max*130}px"></i><span>${s.unit==='month'?+k.slice(5)+'월':+k.slice(8)}</span></div>`).join('')
       + `</div></div><div style="height:14px"></div>` + card(`<b style="font-size:13px">상품별 변화 — 최근 7일과 그 전 7일</b>${search}`);
   } else if(s.tab==='order'){
-    root.innerHTML=card(`<b style="font-size:13px">${s.ym} 주문</b>${search}`);
+    const rows=_cprgOrderRows(), sum=k=>rows.reduce((a,r)=>a+r[k],0), cnt=f=>rows.filter(f).length;
+    root.innerHTML=`<div class="cp-kpis">${_cpstKpi('구매수량',_cpstWon(sum('qty'))+'개',`주문 ${_cpstWon(new Set(rows.map(r=>r.orderId)).size)}건`,true)}${_cpstKpi('취소',_cpstWon(sum('cancel'))+'개',cnt(r=>r.cancel)+'줄')}${_cpstKpi('반품',_cpstWon(sum('back'))+'개',sum('qty')?'구매의 '+(sum('back')/sum('qty')*100).toFixed(1)+'%':'-')}${_cpstKpi('교환',_cpstWon(sum('swap'))+'개',sum('qty')?'구매의 '+(sum('swap')/sum('qty')*100).toFixed(1)+'%':'-')}</div>`
+      + card(`<div class="cp-seg">${chip('all','전체')}${chip('multi','2개 이상 '+cnt(r=>r.qty>1))}${chip('cancel','취소')}${chip('back','반품')}${chip('swap','교환')}</div>${search}`);
   } else if(s.tab==='ret'){
-    root.innerHTML=card(`<b style="font-size:13px">${s.ym} 반품·취소 (접수일 기준)</b>${search}`);
+    root.innerHTML=card(`<b style="font-size:13px">${s.ym} 반품·교환·취소 (접수일 기준)</b>${search}`);
   } else if(s.tab==='profit'){
     const {tot,miss,rows}=_cprgProfit(), rate=tot.sale?tot.profit/tot.sale*100:0, noFee=rows.filter(r=>r.noFee).length;
     root.innerHTML=`<div class="cp-kpis">${_cpstKpi('추정 이익',_cpstWon(tot.profit)+'원',`판매액 대비 ${rate.toFixed(1)}% · 광고비·보관료 차감 전`,true)}${_cpstKpi('판매액',_cpstWon(tot.sale)+'원',_cpstWon(tot.qty)+'개')}${_cpstKpi('수수료·입출고·배송',_cpstWon(tot.fee)+'원','부가세 포함 추정')}${_cpstKpi('원가',_cpstWon(tot.cost)+'원','백데이터·로켓 공급가')}</div>`
@@ -12748,13 +12771,14 @@ function _cprgTable(){
     rows=_cprgStockRows().filter(r=>r.d7||r.p7).sort((a,b)=>(b.d7-b.p7)-(a.d7-a.p7));
     tr=r=>`<tr class="${r.d7<r.p7?'ref':''}">${nm(r)}${n(r.p7)}${n(r.d7)}<td class="r b">${r.d7>=r.p7?'▲':'▼'} ${_cpstWon(Math.abs(r.d7-r.p7))}</td>${n(r.d30)}${n(r.stock)}</tr>`;
   } else if(s.tab==='order'){
-    cols=[['결제시각',104],['주문번호',132],['상품'],['수량',56],['단가',84],['금액',96]];
-    rows=_cprgLines().filter(l=>l.day.startsWith(s.ym)).sort((a,b)=>b.at-a.at);
-    tr=r=>`<tr><td>${new Date(r.at+9*3600e3).toISOString().slice(5,16).replace('T',' ')}</td><td>${escAttr(r.orderId)}</td>${nm(r)}${n(r.qty)}${n(r.price)}${n(r.qty*r.price)}</tr>`;
+    cols=[['결제시각',104],['주문번호',132],['상품'],['구매',56],['취소',56],['반품',56],['교환',56],['금액',96]];
+    rows=_cprgOrderRows().filter(r=>s.filter==='multi'?r.qty>1:s.filter==='all'?true:r[s.filter]>0);
+    const z=v=>v?`<td class="r b">${_cpstWon(v)}</td>`:`<td class="r">${na}</td>`;
+    tr=r=>`<tr><td>${new Date(r.at+9*3600e3).toISOString().slice(5,16).replace('T',' ')}</td><td>${escAttr(r.orderId)}</td>${nm(r)}${n(r.qty)}${z(r.cancel)}${z(r.back)}${z(r.swap)}${n(r.qty*r.price)}</tr>`;
   } else if(s.tab==='ret'){
     const st={RU:'출고중지요청',UC:'접수',CC:'완료',PR:'쿠팡 확인요청',RELEASE_STOP_UNCHECKED:'출고중지요청',RETURNS_UNCHECKED:'반품접수',VENDOR_WAREHOUSE_CONFIRM:'입고확인',REQUEST_COUPANG_CHECK:'쿠팡 확인요청',RETURNS_COMPLETED:'반품완료'};
     cols=[['접수일',84],['구분',52],['주문번호',132],['상품'],['수량',56],['사유',180],['상태',96]];
-    rows=s.data.ret.filter(d=>d.day.startsWith(s.ym)).flatMap(d=>d.rows.flatMap(x=>(x.items||[]).map(i=>({ day:d.day, type:x.type==='CANCEL'?'취소':'반품', orderId:x.orderId, name:i.name, qty:i.count, reason:[x.reason1,x.reason2].filter(Boolean).join(' / '), status:st[x.status]||x.status||'' })))).reverse();
+    rows=_cprgClaims().filter(c=>c.day.startsWith(s.ym)).map(c=>({ ...c, status:st[c.status]||c.status||'' })).sort((a,b)=>b.day.localeCompare(a.day));
     tr=r=>`<tr><td>${r.day.slice(5)}</td><td>${r.type}</td><td>${escAttr(r.orderId)}</td>${nm(r)}${n(r.qty)}<td>${escAttr(r.reason)}</td><td>${escAttr(r.status)}</td></tr>`;
   } else if(s.tab==='profit'){
     cols=[['상품'],['판매수량',72],['판매액',100],['수수료·물류',96],['원가',96],['추정이익',100],['이익률',64]];

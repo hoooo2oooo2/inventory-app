@@ -31,10 +31,11 @@ const RG_BASE = `/v2/providers/rg_open_api/apis/api/v1/vendors/${encodeURICompon
 const RG_ORDERS = RG_BASE + '/orders';
 const RG_STOCK = RG_BASE + '/inventory/summaries';
 const RETURNS = `/v2/providers/openapi/apis/api/v6/vendors/${encodeURIComponent(env.COUPANG_VENDOR_ID)}/returnRequests`;
+const EXCHANGES = `/v2/providers/openapi/apis/api/v4/vendors/${encodeURIComponent(env.COUPANG_VENDOR_ID)}/exchangeRequests`;
 
-// ── 조회 잠금 ── 쿠팡에는 아래 다섯 조회 주소에 GET 만 보낸다. 그 밖의 주소·방식은 보내기 전에 중단.
+// ── 조회 잠금 ── 쿠팡에는 아래 여섯 조회 주소에 GET 만 보낸다. 그 밖의 주소·방식은 보내기 전에 중단.
 //  (상품·가격·주문을 바꾸는 요청이 실수로 추가돼도 여기서 막힌다. 이 목록은 늘리지 말 것)
-const READ_ONLY_PATHS = Object.freeze([REVENUE, SETTLE, RG_ORDERS, RG_STOCK, RETURNS]);
+const READ_ONLY_PATHS = Object.freeze([REVENUE, SETTLE, RG_ORDERS, RG_STOCK, RETURNS, EXCHANGES]);
 // ── 저장 잠금 ── 가져온 데이터는 우리 Supabase 저장 함수로만 보낸다.
 const INGEST_ONLY = 'https://ywbekolvslixidpugepr.supabase.co/functions/v1/coupang-ingest';
 if (!CHECK && env.INGEST_URL !== INGEST_ONLY) { console.error('INGEST_URL 이 허용된 주소가 아니라 중단합니다.'); process.exit(1); }
@@ -177,6 +178,35 @@ async function runRgReturns(from, today, orderIds, itemIds) {
   }
 }
 
+// ── 로켓그로스 교환 ── 로켓 주문번호에 해당하는 것만, 개인정보 없는 항목만 저장
+const pickExchange = (r) => ({
+  exchangeId: String(r.exchangeId), orderId: String(r.orderId), status: r.exchangeStatus ?? null, createdAt: r.createdAt ?? null,
+  reason: r.reasonCodeText ?? null,
+  items: (r.exchangeItemDtoV1s || []).map((i) => ({ vendorItemId: String(i.targetItemId ?? i.orderItemId), name: i.orderItemName ?? i.targetItemName ?? '', count: Number(i.quantity) })),
+});
+async function runRgExchanges(from, today, orderIds) {
+  while (from <= today) {
+    const to = addDays(from, 6) < today ? addDays(from, 6) : today;   // 교환 조회는 7일 이내씩
+    const found = new Map();
+    let token = '', seen = 0;
+    for (let page = 0; page < 500; page++) {
+      const body = await coupang(EXCHANGES, { createdAtFrom: from + 'T00:00:00', createdAtTo: to + 'T23:59:59', maxPerPage: 50, ...(token ? { nextToken: token } : {}) });
+      if (!Array.isArray(body.data)) throw new Error(`교환 응답 형식이 다릅니다 (code ${body.code})`);
+      showNames('교환', body.data[0]); showNames('교환상품', body.data[0]?.exchangeItemDtoV1s?.[0]);
+      for (const r of body.data) { seen++; if (orderIds.has(String(r.orderId))) found.set(String(r.exchangeId), pickExchange(r)); }
+      if (!body.nextToken || body.nextToken === token) break;
+      token = body.nextToken;
+    }
+    const byDay = new Map();
+    for (let d = from; d <= to; d = addDays(d, 1)) byDay.set(d, []);
+    for (const r of found.values()) byDay.get(String(r.createdAt).slice(0, 10))?.push(r);
+    await send({ kind: 'rg_exchanges', days: [...byDay].map(([day, rows]) => ({ day, rows })) });
+    if (seen) log(`로켓 교환 ${from} ~ ${to}: 쿠팡 응답 ${seen}건 중 로켓그로스 ${found.size}건 저장`);
+    from = addDays(to, 1);
+  }
+  log('로켓 교환 확인 완료');
+}
+
 let rgBackfilled = false;
 async function runRg() {
   const today = kstDay(0);
@@ -209,7 +239,11 @@ async function runRg() {
   await send({ kind: 'rg_inventory', day: today, rows });
   log(`로켓 재고: ${rows.length}개 옵션 저장`);
   for (const r of rows) itemIds.add(r.vendorItemId);
-  await runRgReturns(start, today, orderIds, itemIds);   // 마지막에 — 실패해도 주문·재고는 이미 저장됨
+  // 마지막에 — 반품·교환이 실패해도 주문·재고는 이미 저장됨. 둘은 서로 영향 없음
+  const failed = [];
+  await runRgReturns(start, today, orderIds, itemIds).catch((e) => failed.push('반품·취소: ' + safe(e.message)));
+  await runRgExchanges(start, today, orderIds).catch((e) => failed.push('교환: ' + safe(e.message)));
+  if (failed.length) throw new Error(failed.join(' / '));
   rgBackfilled = true;
 }
 
