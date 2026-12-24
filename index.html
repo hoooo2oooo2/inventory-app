@@ -7939,7 +7939,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
 <div class="cp-wrap">
   <div class="cp-top">
     <h2>쿠팡 정산</h2>
-    <div class="cp-seg"><button id="cpstTabRev" onclick="cpstSet('tab','rev')">매출내역</button><button id="cpstTabSet" onclick="cpstSet('tab','set')">지급내역</button></div>
+    <div class="cp-seg"><button id="cpstTabRev" onclick="cpstSet('tab','rev')">매출내역</button><button id="cpstTabSet" onclick="cpstSet('tab','set')">지급내역</button><button id="cpstTabPro" onclick="cpstSet('tab','pro')">수익분석</button></div>
     <div><button class="btn btn-sm" onclick="cpstMove(-1)" title="이전 달">◀</button> <input type="month" id="cpstMonth" onchange="cpstSetMonth(this.value)"> <button class="btn btn-sm" onclick="cpstMove(1)" title="다음 달">▶</button></div>
     <span id="cpstSync"></span>
   </div>
@@ -7947,6 +7947,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
     <summary>ℹ️ 처음 보시나요? 알아두실 점</summary>
     <dl id="cpstHelpRev">
       <dt>날짜</dt><dd>주문한 날이 아니라 <b>매출인식일</b> 기준입니다. 쿠팡이 매출로 확정한 날(구매확정 또는 자동확정)이라, 다른 화면의 주문일 기준 매출과 다를 수 있습니다.</dd>
+      <dt>판매수량</dt><dd>그 기간에 <b>팔린 개수</b>입니다(환불분은 뺌). 현재 재고 수량이 아닙니다.</dd>
       <dt>매출액</dt><dd>그 달(또는 선택한 날)에 확정된 상품 판매금액의 합계입니다. 환불된 금액은 뺍니다.</dd>
       <dt>판매수수료</dt><dd>쿠팡이 가져가는 판매수수료(부가세 포함)입니다.</dd>
       <dt>정산금액</dt><dd><b>매출액 − 판매수수료 − 판매자 할인쿠폰 + 배송비</b></dd>
@@ -7959,6 +7960,13 @@ html.mob-native .lcr-det-val{font-size:15px;}
       <dt>최종 지급액</dt><dd>정산대상액에서 판매자 쿠폰·이용료 등을 뺀, 쿠팡이 지급하는 금액입니다. <b>실제 입금액은 이 금액을 기준</b>으로 보세요. 행을 누르면 공제 항목을 볼 수 있습니다.</dd>
       <dt>구분</dt><dd>월정산·주정산·추가지급·최종액(유보분)으로 나뉩니다.</dd>
       <dt>매출내역과 차이</dt><dd>매출내역 탭의 ‘정산금액’·합계와는 계산 기준이 달라 금액이 다를 수 있습니다.</dd>
+    </dl>
+    <dl id="cpstHelpPro">
+      <dt>순이익</dt><dd><b>정산금액 − 원가 − 택배비 − 쿠팡 광고비</b> (부가세 신고·인건비·포장비는 반영하지 않은 참고용 금액입니다)</dd>
+      <dt>원가</dt><dd>매출관리에 올린 쿠팡 주문의 당시 단가를 쓰고, 없으면 백데이터의 현재 단가를 씁니다. 둘 다 없으면 ‘원가 미확인’으로 빠집니다.</dd>
+      <dt>택배비</dt><dd>매출관리의 택배비 설정 기준으로 <b>추정</b>한 값이며 한 주문에 1건으로 계산합니다. 환불 상품은 재고로 돌아온 것으로 보며, 반품 택배비는 빠져 있습니다.</dd>
+      <dt>광고비</dt><dd>매출관리 ‘광고센터’에 입력한 쿠팡 광고비를 <b>전체 합계에서만</b> 뺍니다. 상품별 이익은 광고비를 빼기 전 금액입니다.</dd>
+      <dt>범위</dt><dd>이 화면에 가져온 쿠팡 매출내역만 계산합니다.</dd>
     </dl>
     <dl>
       <dt>갱신</dt><dd>실시간이 아닙니다. 약 6시간마다 쿠팡에서 가져오며, 매출내역은 <b>어제까지</b>만 보입니다. 오른쪽 위 ‘마지막 가져오기’ 시각을 확인하세요.</dd>
@@ -12305,7 +12313,7 @@ function cpstCanView(){
   return !!u && (u.username==='admin' || ['조신성','전유현'].some(n=>u.name===n || u.username===n));
 }
 var _cpst = null;
-function _cpstState(){ return _cpst || (_cpst={ tab:'rev', ym:new Date(Date.now()+9*3600e3).toISOString().slice(0,7), view:'prod', day:'', q:'', days:[], settle:null, sync:null, error:'', loading:false, seq:0 }); }
+function _cpstState(){ return _cpst || (_cpst={ pf:'all', proKey:'', proBusy:'', proErr:'', tab:'rev', ym:new Date(Date.now()+9*3600e3).toISOString().slice(0,7), view:'prod', day:'', q:'', days:[], settle:null, sync:null, error:'', loading:false, seq:0 }); }
 function cpstInit(){ if(cpstCanView()) cpstLoad(); }
 async function cpstLoad(){
   const s=_cpstState(), seq=++s.seq, ym=s.ym;
@@ -12334,7 +12342,7 @@ function cpstMove(n){ const s=_cpstState(), [y,m]=s.ym.split('-').map(Number); c
 function cpstSetMonth(v){ if(!/^\d{4}-\d{2}$/.test(v)) return; const s=_cpstState(); s.ym=v; s.day=''; cpstLoad(); }
 function cpstSet(k,v){ _cpstState()[k]=v; cpstRender(); }
 function cpstPickDay(d){ const s=_cpstState(); s.day = s.day===d ? '' : d; cpstRender(); }
-function cpstSearch(v){ _cpstState().q=v; _cpstRenderTable(); }
+function cpstSearch(v){ const s=_cpstState(); s.q=v; if(s.tab==='pro') _cpstRenderProfitTable(); else _cpstRenderTable(); }
 const _cpstNum = v => Number(v)||0;
 const _cpstWon = v => Math.round(v).toLocaleString();
 // 주문 → 계산용 행. 환불은 부호를 음수로 통일(응답이 양수로 오든 음수로 오든 같은 결과)
@@ -12352,12 +12360,133 @@ function _cpstLines(){
 }
 function _cpstSum(lines){ return lines.reduce((t,l)=>{ t.qty+=l.qty; t.sale+=l.sale; t.fee+=l.fee; t.pay+=l.pay; t.ship+=l.ship; return t; },{qty:0,sale:0,fee:0,pay:0,ship:0}); }
 const _cpstKpi = (label,val,sub,main) => `<div class="cp-kpi${main?' main':''}"><div class="l">${label}</div><div class="v">${val}</div><div class="s">${sub||'&nbsp;'}</div></div>`;
+// ── 수익분석 (조회 전용) ──
+//  순이익 = 정산금액(배송비 수입 포함) − 원가 − 택배비 − 광고비(매출관리 광고센터의 쿠팡분)
+//  원가: ① 매출관리에 올린 쿠팡 주문 중 같은 옵션번호(item_no=vendorItemId)의 당시 단가 ② 없으면 백데이터의 판매자상품코드 현재 단가.
+//  둘 다 없으면 '원가 미확인'으로 이익 계산에서 뺀다. 저장 함수는 부르지 않는다(loadBackdata·loadShippingFees 는 저장이 섞여 있어 직접 읽는다).
+var _cpstBase = null;                 // { bd:Map(코드→{price,type}), ship:{상품번호:설정}, rows:Map(옵션번호→매출 행[]), asked:Set }
+async function _cpstLoadBase(ids){
+  if(!_cpstBase){
+    const bd=[];
+    for(let f=0;;f+=1000){
+      const {data,error}=await sb.from('backdata').select('code,price,item_type,alias_codes').order('id').range(f,f+999);
+      if(error) throw error; bd.push(...data); if(data.length<1000) break;
+    }
+    const map=new Map();
+    bd.forEach(r=>_bdSplitAliasCodes(r.alias_codes).aliasCodes.forEach(c=>map.set(String(c).trim().toLowerCase(),{price:Number(r.price)||0,type:r.item_type||'',code:r.code})));
+    bd.forEach(r=>map.set(String(r.code||'').trim().toLowerCase(),{price:Number(r.price)||0,type:r.item_type||'',code:r.code}));   // 본코드가 별칭보다 우선
+    const fees=await cloudKvLoad('shipping_fees');
+    if(!Array.isArray(fees)) throw new Error('택배비 설정을 읽지 못했습니다.');
+    const ship={}; fees.filter(r=>r.channel==='쿠팡').forEach(r=>ship[String(r.item_no)]={fee:r.fee||0, perUnit:!!r.perUnit, freeship:r.freeship||''});
+    _cpstBase={ bd:map, ship, rows:new Map(), asked:new Set() };
+  }
+  const base=_cpstBase, need=ids.filter(id=>id && !base.asked.has(id));
+  const year=new Date().getFullYear();
+  for(let i=0;i<need.length;i+=40){
+    const chunk=need.slice(i,i+40), left=new Set(chunk);
+    for(let f=0; f<8000 && left.size; f+=1000){
+      const {data,error}=await sb.from('revenue').select('item_no,item_code,item_type,unit_cost,year,sale_date')
+        .eq('channel','쿠팡').in('item_no',chunk).gte('year',year-1).order('id',{ascending:false}).range(f,f+999);
+      if(error) throw error;
+      data.forEach(r=>{ if(!(Number(r.unit_cost)>0)) return; const k=String(r.item_no); if(!base.rows.has(k)) base.rows.set(k,[]); base.rows.get(k).push(r); left.delete(k); });
+      if(data.length<1000) break;
+    }
+    chunk.forEach(id=>base.asked.add(id));
+  }
+}
+async function cpstLoadProfit(){
+  const s=_cpstState(), ym=s.ym, key=ym+'|'+s.seq;
+  if(s.proKey===key || s.proBusy===key) return;
+  s.proBusy=key; s.proErr='';
+  try{
+    const ids=[...new Set(s.days.flatMap(d=>d.orders).flatMap(o=>(o.items||[]).map(i=>String(i.vendorItemId??''))))];
+    await Promise.all([_cpstLoadBase(ids), loadAdSpend()]);
+    if(key!==s.ym+'|'+s.seq) return;
+    s.proKey=key;
+  }catch(e){ if(key===s.ym+'|'+s.seq) s.proErr=e.message||String(e); }
+  if(s.proBusy===key) s.proBusy='';
+  cpstRender();
+}
+// 옵션 하나의 원가: 그 달 말일까지의 가장 최근 업로드 단가 → 없으면 가장 가까운 이후 단가 → 백데이터 현재 단가
+function _cpstCost(it, ym){
+  const base=_cpstBase, rows=base.rows.get(String(it.vendorItemId??''));
+  if(rows){
+    const at=r=>r.year+'-'+r.sale_date, end=ym+'-31';
+    const sorted=[...rows].sort((a,b)=>at(b).localeCompare(at(a)));
+    const r=sorted.find(x=>at(x)<=end) || sorted[sorted.length-1];
+    return { unit:Number(r.unit_cost), type:r.item_type||'', code:r.item_code||'' };
+  }
+  const b=base.bd.get(String(it.externalSellerSkuCode||'').trim().toLowerCase());
+  return b && b.price>0 ? { unit:b.price, type:b.type, code:b.code } : null;
+}
+function _cpstProfitRows(){
+  const s=_cpstState(), prod=new Map(), tot={pay:0,cost:0,parcel:0,qty:0}, miss={pay:0,n:0};
+  s.days.forEach(d=>d.orders.forEach(o=>{
+    const refund=o.saleType==='REFUND', sg=v=>refund ? -Math.abs(_cpstNum(v)) : _cpstNum(v);
+    const items=(o.items||[]).map(it=>({ it, c:_cpstCost(it,s.ym) }));
+    // 택배비: 한 주문에 1건(수량비례 상품은 각자). 환불은 택배비를 다시 빼지 않음
+    const fees=items.map(({it,c})=>{
+      if(refund) return 0;
+      const cfg=_cpstBase.ship[String(it.vendorItemId??'')], sale=_cpstNum(it.saleAmount);
+      return { per:!!(cfg&&cfg.perUnit), fee:cfg ? shipCfgFee(cfg,sale,_cpstNum(it.quantity)) : calcShippingFee('쿠팡', c?c.type:'', sale) };
+    });
+    let holder=-1;
+    if(!refund) holder=fees.findIndex(f=>!f.per && f.fee>0);
+    const shipIn=sg(o.deliveryFee&&o.deliveryFee.settlementAmount);
+    items.forEach(({it,c},i)=>{
+      const f=fees[i], parcel=refund ? 0 : (f.per || i===holder ? f.fee : 0);
+      const pay=sg(it.settlementAmount) + (i===0 ? shipIn : 0), qty=sg(it.quantity);
+      const key=String(it.vendorItemId??it.vendorItemName??it.productName??'');
+      let r=prod.get(key);
+      if(!r) prod.set(key, r={ name:it.productName||'(상품명 없음)', opt:it.vendorItemName||'', code:c?c.code:String(it.externalSellerSkuCode||''), known:!!c, qty:0, pay:0, cost:0, parcel:0 });
+      r.qty+=qty; r.pay+=pay; r.parcel+=parcel;
+      if(c){ const cost=c.unit*qty; r.cost+=cost; tot.pay+=pay; tot.cost+=cost; tot.parcel+=parcel; tot.qty+=qty; }
+      else miss.pay+=pay;
+    });
+  }));
+  const rows=[...prod.values()]; rows.forEach(r=>r.profit=r.known ? r.pay-r.cost-r.parcel : null);
+  miss.n=rows.filter(r=>!r.known).length;
+  return { rows, tot, miss };
+}
+function _cpstRenderProfit(root){
+  const s=_cpstState();
+  if(!s.days.some(d=>d.cnt)){ root.innerHTML=`<div class="cp-empty">${s.ym} 매출내역이 없습니다.</div>`; return; }
+  if(s.proErr){ root.innerHTML=`<div class="cp-empty"><b>원가 정보를 불러오지 못했습니다</b><br>${escAttr(s.proErr)}<br><button class="btn btn-sm" onclick="_cpstState().proErr='';cpstRender()">다시 시도</button></div>`; return; }
+  if(s.proKey!==s.ym+'|'+s.seq){ root.innerHTML='<div class="cp-empty">원가·택배비·광고비를 불러오는 중…</div>'; cpstLoadProfit(); return; }
+  const {rows,tot,miss}=_cpstProfitRows();
+  const [y,m]=s.ym.split('-').map(Number), ad=sumAdSpend({year:y, month:m, ch:'쿠팡'});
+  const profit=tot.pay-tot.cost-tot.parcel-ad, rate=tot.pay ? profit/tot.pay*100 : 0;
+  const loss=rows.filter(r=>r.known && r.profit<0).length;
+  const chip=(v,label)=>`<button class="${s.pf===v?'on':''}" onclick="cpstSet('pf','${v}')">${label}</button>`;
+  root.innerHTML=`<div class="cp-kpis">${_cpstKpi('순이익',_cpstWon(profit)+'원',`이익률 ${rate.toFixed(1)}% (정산금액 대비)`,true)}${_cpstKpi('정산금액',_cpstWon(tot.pay)+'원','원가 확인된 상품 · 배송비 수입 포함')}${_cpstKpi('원가 + 택배비',_cpstWon(tot.cost+tot.parcel)+'원',`원가 ${_cpstWon(tot.cost)} · 택배비 ${_cpstWon(tot.parcel)}`)}${_cpstKpi('쿠팡 광고비',_cpstWon(ad)+'원',ad?'광고센터 입력값':'이 달 입력값이 없습니다')}</div>`
+    + (miss.n?`<div class="cp-warn">⚠ 원가를 알 수 없는 상품 ${miss.n}개(정산금액 ${_cpstWon(miss.pay)}원)는 순이익에서 뺐습니다. ‘원가 미확인’을 눌러 확인하세요.</div>`:'')
+    + `<div class="cp-card"><div class="cp-stick"><div class="cp-head"><div class="cp-seg">${chip('all','전체')}${chip('loss','적자 '+loss)}${chip('miss','원가 미확인 '+miss.n)}</div><input id="cpstQ" placeholder="상품명·옵션·코드 검색" value="${escAttr(s.q)}" oninput="cpstSearch(this.value)"></div></div><div id="cpstTable"></div></div>`;
+  _cpstRenderProfitTable();
+}
+function _cpstRenderProfitTable(){
+  const box=document.getElementById('cpstTable'); if(!box) return;
+  const s=_cpstState(), q=s.q.trim().toLowerCase();
+  let rows=_cpstProfitRows().rows;
+  if(s.pf==='loss') rows=rows.filter(r=>r.known && r.profit<0).sort((a,b)=>a.profit-b.profit);
+  else if(s.pf==='miss') rows=rows.filter(r=>!r.known).sort((a,b)=>b.pay-a.pay);
+  else rows.sort((a,b)=>(b.profit??-Infinity)-(a.profit??-Infinity));
+  if(q) rows=rows.filter(r=>(r.name+' '+r.opt+' '+r.code).toLowerCase().includes(q));
+  const total=rows.length; rows=rows.slice(0,300);
+  const na='<span style="color:var(--tx2)">-</span>';
+  box.innerHTML = total ? `<table class="cp-tbl"><colgroup><col><col style="width:72px"><col style="width:104px"><col style="width:100px"><col style="width:88px"><col style="width:104px"><col style="width:68px"></colgroup>
+    <thead><tr><th>상품</th><th class="r">판매수량</th><th class="r">정산금액</th><th class="r">원가</th><th class="r">택배비</th><th class="r">이익</th><th class="r">이익률</th></tr></thead><tbody>`
+    + rows.map(r=>`<tr class="${r.known&&r.profit<0?'ref':''}"><td class="nm">${escAttr(r.name)}<small>${r.code?'['+escAttr(r.code)+'] ':''}${escAttr(r.opt)}</small></td><td class="r">${_cpstWon(r.qty)}</td><td class="r">${_cpstWon(r.pay)}</td><td class="r">${r.known?_cpstWon(r.cost):na}</td><td class="r">${_cpstWon(r.parcel)}</td><td class="r b">${r.known?_cpstWon(r.profit):na}</td><td class="r">${r.known&&r.pay>0?(r.profit/r.pay*100).toFixed(0)+'%':na}</td></tr>`).join('')
+    + `</tbody></table>${total>rows.length?`<div class="cp-more">${total}개 중 300개 표시 — 검색해서 좁혀 보세요.</div>`:''}`
+    : '<div class="cp-empty">해당하는 상품이 없습니다.</div>';
+}
 function cpstRender(){
   const root=document.getElementById('cpstBody'); if(!root) return;
   const s=_cpstState();
   document.getElementById('cpstMonth').value=s.ym;
   document.getElementById('cpstTabRev').classList.toggle('on',s.tab==='rev');
   document.getElementById('cpstTabSet').classList.toggle('on',s.tab==='set');
+  document.getElementById('cpstTabPro').classList.toggle('on',s.tab==='pro');
+  document.getElementById('cpstHelpPro').style.display = s.tab==='pro' ? '' : 'none';
   document.getElementById('cpstHelpRev').style.display = s.tab==='rev' ? '' : 'none';
   document.getElementById('cpstHelpSet').style.display = s.tab==='set' ? '' : 'none';
   const sy=document.getElementById('cpstSync'), sc=s.sync;
@@ -12370,6 +12499,7 @@ function cpstRender(){
     ? '<div class="cp-empty"><b>연동 준비 중입니다</b><br>저장소 설정과 NAS 연결이 끝나면 여기에 표시됩니다.</div>'
     : `<div class="cp-empty"><b>불러오지 못했습니다</b><br>${escAttr(s.error)}<br><button class="btn btn-sm" onclick="cpstLoad()">다시 시도</button></div>`; return; }
   if(s.tab==='set'){ _cpstRenderSettle(root); cpstStick(); return; }
+  if(s.tab==='pro'){ _cpstRenderProfit(root); cpstStick(); return; }
   if(!s.days.some(d=>d.cnt)){ root.innerHTML=`<div class="cp-empty">${s.ym} 매출내역이 없습니다.</div>`; return; }
   const lines=_cpstLines(), all=_cpstSum(lines);
   const scope=s.day ? lines.filter(l=>l.day===s.day) : lines, k=_cpstSum(scope);
@@ -12413,8 +12543,8 @@ function _cpstRenderTable(){
     rows=[...g.values()].sort((a,b)=>b.sale-a.sale);
   } else rows=[...lines].sort((a,b)=>b.day.localeCompare(a.day));
   const total=rows.length; rows=rows.slice(0,300);
-  box.innerHTML = total ? `<table class="cp-tbl"><colgroup>${byOrder?'<col style="width:62px"><col style="width:136px">':''}<col><col style="width:64px"><col style="width:106px"><col style="width:92px"><col style="width:106px"></colgroup>
-    <thead><tr>${byOrder?'<th>인식일</th><th>주문번호</th>':''}<th>상품</th><th class="r">수량</th><th class="r">매출액</th><th class="r">수수료</th><th class="r">정산금액</th></tr></thead><tbody>`
+  box.innerHTML = total ? `<table class="cp-tbl"><colgroup>${byOrder?'<col style="width:62px"><col style="width:136px">':''}<col><col style="width:72px"><col style="width:106px"><col style="width:92px"><col style="width:106px"></colgroup>
+    <thead><tr>${byOrder?'<th>인식일</th><th>주문번호</th>':''}<th>상품</th><th class="r">판매수량</th><th class="r">매출액</th><th class="r">수수료</th><th class="r">정산금액</th></tr></thead><tbody>`
     + rows.map(l=>`<tr class="${l.refund&&byOrder?'ref':''}">${byOrder?`<td>${l.day.slice(5)}</td><td>${escAttr(l.orderId)}</td>`:''}<td class="nm">${l.refund&&byOrder?'<em>환불</em> ':''}${escAttr(l.name)}${l.opt?`<small>${escAttr(l.opt)}</small>`:''}</td><td class="r">${_cpstWon(l.qty)}</td><td class="r">${_cpstWon(l.sale)}</td><td class="r">${_cpstWon(l.fee)}</td><td class="r b">${_cpstWon(l.pay+l.ship)}</td></tr>`).join('')
     + `</tbody></table>${total>rows.length?`<div class="cp-more">${total.toLocaleString()}행 중 300행 표시 — 검색하거나 날짜를 골라 좁혀 보세요. (위 합계는 전체 기준)</div>`:''}`
     : '<div class="cp-empty">해당하는 내역이 없습니다.</div>';
