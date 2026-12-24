@@ -7895,7 +7895,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
         <dt>하루 평균</dt><dd>최근 7일 평균 60% + 최근 30일 평균 40%</dd>
         <dt>입고 추천</dt><dd>하루 평균 × 목표 일수 − 현재 재고. 입고 중인 수량은 반영하지 않으니 확인 후 보내세요.</dd>
         <dt>취소·반품</dt><dd>쿠팡 API로는 <b>로켓그로스의 주문별 취소·반품·교환을 확인할 수 없습니다.</b> 상품별 수량은 ‘로켓그로스 매출’에 올린 셀러인사이트 자료의 ‘취소’ 값이라 <b>올린 날짜까지만</b> 나옵니다.</dd>
-        <dt>수익추정</dt><dd><b>판매액 − (수수료 10.8% + 입출고비 + 배송비)×1.1 − 원가</b>. 입출고비·배송비는 ‘로켓그로스 매출’에 올린 마진 리스트 값입니다. <b>보관료·광고비·반품 비용은 빠져 있습니다</b>(쿠팡 API로 받지 못합니다).</dd>
+        <dt>수익추정</dt><dd><b>판매액 − (수수료 10.8% + 입출고비 + 배송비)×1.1 − 원가</b>. 입출고비·배송비는 ‘로켓그로스 매출’에 올린 마진 리스트 값입니다. 취소·반품 수량은 <b>셀러인사이트를 올린 날짜만</b> 뺍니다. <b>보관료·광고비·반품 회수 비용은 반영하지 않습니다</b>(쿠팡 API로 받지 못합니다).</dd>
         <dt>저장 기간</dt><dd>처음 가져온 날의 약 3개월 전부터 쌓입니다.</dd>
       </dl>
     </details>
@@ -12674,10 +12674,19 @@ function _cprgStockRows(){
 function _cprgProfit(){
   const s=_cprgState(), map=new Map(), names=new Map(), tot={sale:0,fee:0,cost:0,profit:0,qty:0}, miss={n:0,sale:0};
   const lines=_cprgLines(); lines.forEach(l=>{ if(l.name) names.set(l.id,l.name); });
-  lines.filter(l=>l.day.startsWith(s.ym)).forEach(l=>{
+  // 취소분: 셀러인사이트 업로드 값을 음수 줄로 더한다. 주문을 가져온 날짜의 것만 빼야 기간이 어긋나지 않는다.
+  const apiDays=new Set(s.data.days.map(d=>d.day)), upDays=new Set(), cancels=[], cx={qty:0,sale:0};
+  s.data.excelRows.forEach(x=>{
+    const day=String(x.date); if(!day.startsWith(s.ym) || !apiDays.has(day)) return;
+    upDays.add(day);
+    const q=Math.abs(_cpstNum(x.cancelQty)), amt=Math.abs(_cpstNum(x.cancelAmount));
+    if(q||amt){ const id=String(x.optionId); if(!names.has(id)) names.set(id,[x.productName,x.optionName].filter(Boolean).join(' · ')); cancels.push({ day, id, qty:-q, sale:-amt }); cx.qty+=q; cx.sale+=amt; }
+  });
+  cx.days=upDays.size; cx.total=[...apiDays].filter(d=>d.startsWith(s.ym)).length;
+  lines.filter(l=>l.day.startsWith(s.ym)).concat(cancels).forEach(l=>{
     const info=_cprgInfo(l.id,names);
     let r=map.get(l.id); if(!r) map.set(l.id, r={ name:info.name, code:info.code, qty:0, sale:0, fee:0, cost:0, known:true, noFee:!info.fee });
-    const sale=l.price*l.qty, f=info.fee;
+    const sale=l.sale??l.price*l.qty, f=info.fee;
     const fee=(sale*RG_COMMISSION_RATE + ((f&&f.inOutFee||0)+(f&&f.shipFee||0))*l.qty)*1.1;
     let unit=null;
     if(info.bd){ const ov=rgSupplyPriceAt(info.bdId,l.day); unit=ov!=null?ov:(info.bd.price!=null?Number(info.bd.price):null); }
@@ -12690,7 +12699,7 @@ function _cprgProfit(){
     if(r.known){ tot.sale+=r.sale; tot.fee+=r.fee; tot.cost+=r.cost; tot.profit+=r.profit; tot.qty+=r.qty; }
     else { miss.n++; miss.sale+=r.sale; }
   });
-  return { rows, tot, miss };
+  return { rows, tot, miss, cx };
 }
 function cprgRender(){
   const s=_cprgState(), root=document.getElementById('cprgBody'); if(!root) return;
@@ -12729,8 +12738,8 @@ function cprgRender(){
     root.innerHTML=`<div class="cp-kpis">${_cpstKpi('취소·반품 수량',_cpstWon(sum('cancel'))+'개',sum('gross')?'취소 전 판매의 '+(sum('cancel')/sum('gross')*100).toFixed(1)+'%':'-',true)}${_cpstKpi('취소 전 판매',_cpstWon(sum('gross'))+'개','셀러인사이트 기준')}${_cpstKpi('취소 금액',_cpstWon(sum('amount'))+'원','')}${_cpstKpi('업로드된 날짜',days+'일',s.ym)}</div>`
       + card(`<b style="font-size:13px">${s.ym} 상품별 취소·반품</b>${search}`);
   } else if(s.tab==='profit'){
-    const {tot,miss,rows}=_cprgProfit(), rate=tot.sale?tot.profit/tot.sale*100:0, noFee=rows.filter(r=>r.noFee).length;
-    root.innerHTML=`<div class="cp-warn">⚠ 지금은 <b>취소·반품을 빼지 않은</b> 금액입니다. 실제보다 크게 나오니 참고용으로만 보세요.</div><div style="height:14px"></div><div class="cp-kpis">${_cpstKpi('추정 이익',_cpstWon(tot.profit)+'원',`판매액 대비 ${rate.toFixed(1)}% · 광고비·보관료 차감 전`,true)}${_cpstKpi('판매액',_cpstWon(tot.sale)+'원',_cpstWon(tot.qty)+'개')}${_cpstKpi('수수료·입출고·배송',_cpstWon(tot.fee)+'원','부가세 포함 추정')}${_cpstKpi('원가',_cpstWon(tot.cost)+'원','백데이터·로켓 공급가')}</div>`
+    const {tot,miss,rows,cx}=_cprgProfit(), rate=tot.sale?tot.profit/tot.sale*100:0, noFee=rows.filter(r=>r.noFee).length;
+    root.innerHTML=`${cx.days<cx.total?`<div class="cp-warn">⚠ 이 달 ${cx.total}일 중 <b>${cx.days}일</b>만 셀러인사이트가 올라와 있습니다. 나머지 날의 취소분은 빠지지 않아 이익이 실제보다 크게 나옵니다.</div><div style="height:14px"></div>`:''}<div class="cp-kpis">${_cpstKpi('추정 이익',_cpstWon(tot.profit)+'원',`판매액 대비 ${rate.toFixed(1)}% · 광고비·보관료 차감 전`,true)}${_cpstKpi('판매액(취소 제외)',_cpstWon(tot.sale)+'원',`${_cpstWon(tot.qty)}개 · 취소 ${_cpstWon(cx.qty)}개 ${_cpstWon(cx.sale)}원 뺌`)}${_cpstKpi('수수료·입출고·배송',_cpstWon(tot.fee)+'원','부가세 포함 추정')}${_cpstKpi('원가',_cpstWon(tot.cost)+'원','백데이터·로켓 공급가')}</div>`
       + (miss.n||noFee?`<div class="cp-warn">⚠ ${miss.n?`원가를 모르는 상품 ${miss.n}개(판매액 ${_cpstWon(miss.sale)}원)는 합계에서 뺐습니다. `:''}${noFee?`입출고비·배송비가 등록 안 된 상품 ${noFee}개는 이익이 실제보다 크게 나옵니다.`:''}</div><div style="height:14px"></div>`:'')
       + card(`<b style="font-size:13px">상품별 추정 이익</b>${search}`);
   } else {
