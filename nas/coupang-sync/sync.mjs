@@ -66,7 +66,7 @@ const strip = (v) => Array.isArray(v) ? v.map(strip)
 const kstDay = (offset) => new Date(Date.now() + 9 * 3600e3 + offset * 864e5).toISOString().slice(0, 10);
 const addDays = (day, n) => new Date(Date.parse(day + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 
-// 한 기간(최대 31일)의 모든 페이지. 중간에 하나라도 실패하면 예외 → 그 기간은 저장하지 않는다.
+// 한 기간(최대 28일)의 모든 페이지. 중간에 하나라도 실패하면 예외 → 그 기간은 저장하지 않는다.
 async function fetchRevenue(from, to) {
   const all = [];
   let token = '';
@@ -115,7 +115,7 @@ async function runOnce() {
   const days = backfilled ? Number(env.REFRESH_DAYS || 35) : Number(env.BACKFILL_DAYS || 92);
   let from = addDays(end, -(days - 1));
   while (from <= end) {
-    const to = addDays(from, 30) < end ? addDays(from, 30) : end;
+    const to = addDays(from, 27) < end ? addDays(from, 27) : end;   // 쿠팡 제한: 조회 기간은 1개월 미만 → 28일씩
     const orders = strip(await fetchRevenue(from, to));
     showNames('주문', orders[0]); showNames('상품', orders[0]?.items?.[0]); showNames('배송비', orders[0]?.deliveryFee);
     const byDay = new Map();
