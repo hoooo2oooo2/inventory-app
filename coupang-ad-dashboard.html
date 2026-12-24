@@ -1114,7 +1114,7 @@ function updateDataChip(){const el=document.getElementById('dataChip');el.textCo
 function updateUploadHistory(){
   const el=document.getElementById('uploadHistory');
   if(!uploadHistory.length){el.innerHTML='<p style="color:var(--text4);font-size:13px">업로드된 파일이 없습니다.</p>';return;}
-  el.innerHTML=uploadHistory.map(h=>`<div class="history-item"><span>📄</span><span style="font-weight:600">${h.name}</span><span class="h-rows">${h.rows.toLocaleString()}행</span><span class="h-date">${h.date}</span></div>`).join('');
+  el.innerHTML=uploadHistory.map(h=>`<div class="history-item"><span>📄</span><span style="font-weight:600">${escH(h.name)}</span><span class="h-rows">${h.rows.toLocaleString()}행</span><span class="h-date">${h.date}</span></div>`).join('');
 }
 
 // ─── KPI PERIOD ──────────────────────────
@@ -1537,7 +1537,7 @@ function renderRankingList(page){
   const podiumHTML=all.slice(0,3).map((p,i)=>`
     <div class="rank-podium-item rank${i+1}">
       <div class="rank-medal">${medals[i]}</div>
-      <div class="rank-name">${p.name}</div>
+      <div class="rank-name">${escH(p.name)}</div>
       <div class="rank-revenue">${fmt(p.rev)}원</div>
       ${p.roas>0?`<span class="rank-roas-badge roas-badge ${roasCls(p.roas)}" style="background:${roasCls(p.roas)==='great'?'var(--green-bg)':roasCls(p.roas)==='mid'?'var(--orange-bg)':'var(--red-bg)'};color:${roasColor(p.roas)}">${roasLabel(p.roas)}</span>`:''}
     </div>`).join('');
@@ -1553,7 +1553,7 @@ function renderRankingList(page){
     const pct=Math.min(p.rev/maxRev*100,100);
     return `<div class="rank-list-item">
       <div class="rank-num">${startRank+i}</div>
-      <div class="rank-list-name">${p.name}</div>
+      <div class="rank-list-name">${escH(p.name)}</div>
       <div class="rank-list-bar-wrap">
         <div class="rank-list-bar-track"><div class="rank-list-bar-fill" style="width:${pct}%;background:${roasColor(p.roas)}"></div></div>
       </div>
@@ -1711,7 +1711,7 @@ function renderAdTable(){
     // 요약 행 — 이미지와 동일한 컬럼 순서·색상
     html+=`<tr onclick="toggleCampaignRow('${rowId}')" style="cursor:pointer;background:var(--white)">
       <td style="text-align:center;padding:11px 8px"><button class="expand-btn" id="btn-${rowId}">▼</button></td>
-      <td style="padding:11px 14px;font-weight:700;color:var(--blue);font-size:13px">${row.product}</td>
+      <td style="padding:11px 14px;font-weight:700;color:var(--blue);font-size:13px">${escH(row.product)}</td>
       <td style="padding:11px 14px;color:var(--text2);font-size:13px">${row.campaign}</td>
       <td class="mono" style="padding:11px 14px;font-weight:700">${row.adcost>0?fmtW(row.adcost):'—'}</td>
       <td class="mono" style="padding:11px 14px;white-space:nowrap;font-weight:700">${fmt(row.imp)}</td>
@@ -1865,9 +1865,9 @@ function renderProductTable(){
     const cls=p.roas>=4?'great':p.roas>=3?'mid':'low';
     const badgeTxt=p.roas>=4?'✦ 4x↑':p.roas>=3?'● 3x대':'▼ 저효율';
     const ds=JSON.stringify(p.dates).replace(/"/g,"'");
-    return `<tr onclick="selectProduct('${p.name.replace(/'/g,"\\'")}',${ds})" style="cursor:pointer">
+    return `<tr onclick="selectProduct('${jsH(p.name)}',${ds})" style="cursor:pointer">
       <td class="mono" style="color:var(--text3)">${i+1}</td>
-      <td class="name">${p.name}</td>
+      <td class="name">${escH(p.name)}</td>
       <td class="mono">${fmt(p.imp)}</td>
       <td class="mono">${fmt(p.conv)}</td>
       <td class="mono">${fmtP(p.cvr)}</td>
@@ -1940,6 +1940,9 @@ function showTab(id,el){
   }
 }
 function resetData(){if(!confirm('모든 데이터를 삭제합니다. 계속하시겠습니까?'))return;allData=[];uploadHistory=[];_isSampleData=false;updateAll();saveAdData();toast('🗑 초기화 완료');}
+// HTML 출력용 / 인라인 onclick 인자용 이스케이프
+function escH(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function jsH(s){ return escH(String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/\r/g,'\\r').replace(/\n/g,'\\n')); }
 function toast(msg){const el=document.getElementById('toast');el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),3000);}
 
 // ─── SAMPLE DATA ─────────────────────────
@@ -2398,10 +2401,10 @@ function renderEmployeeList(){
     return `<div class="card" style="padding:16px 18px">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:12px">
         <div style="display:flex;align-items:center;gap:10px">
-          <div style="width:38px;height:38px;border-radius:50%;background:var(--blue-l);display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:var(--blue)">${emp.name[0]}</div>
+          <div style="width:38px;height:38px;border-radius:50%;background:var(--blue-l);display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:var(--blue)">${escH(emp.name[0])}</div>
           <div>
-            <div style="font-size:14px;font-weight:700;color:var(--text)">${emp.name}</div>
-            <div style="font-size:11.5px;color:var(--text3)">${maskPhone(emp.phone)}</div>
+            <div style="font-size:14px;font-weight:700;color:var(--text)">${escH(emp.name)}</div>
+            <div style="font-size:11.5px;color:var(--text3)">${escH(maskPhone(emp.phone))}</div>
           </div>
         </div>
         <button onclick="deleteEmployee(${emp.id})" style="border:none;background:transparent;cursor:pointer;color:var(--text4);font-size:16px;padding:4px">✕</button>
@@ -2436,11 +2439,11 @@ function renderEmployeeList(){
 }
 
 function updateLeaveSelects(){
-  const opts=`<option value="">-- 선택 --</option>`+employees.map(e=>`<option value="${e.id}">${e.name}</option>`).join('');
+  const opts=`<option value="">-- 선택 --</option>`+employees.map(e=>`<option value="${e.id}">${escH(e.name)}</option>`).join('');
   const f=document.getElementById('leaveFilterEmp');
   const s=document.getElementById('leaveEmpSelect');
   if(s) s.innerHTML=opts;
-  if(f) f.innerHTML=`<option value="">전체 직원</option>`+employees.map(e=>`<option value="${e.id}">${e.name}</option>`).join('');
+  if(f) f.innerHTML=`<option value="">전체 직원</option>`+employees.map(e=>`<option value="${e.id}">${escH(e.name)}</option>`).join('');
 }
 
 function addLeaveRecord(){
@@ -2576,13 +2579,13 @@ function renderLeaveTable(){
       // ── 수정 모드 행 ──
       const amt = r.unit==='hour' ? (r.hours||0) : (r.days||0);
       return `<tr style="background:#f5f8ff">
-        <td class="name">${emp.name}</td>
+        <td class="name">${escH(emp.name)}</td>
         <td><input type="date" id="editDate_${r.id}" value="${normalizeToISO(r.date)}" style="${inpCss};width:140px"></td>
         <td><div style="display:flex;gap:5px;align-items:center">
           <select id="editUnit_${r.id}" style="${inpCss};width:62px"><option value="day"${r.unit!=='hour'?' selected':''}>일</option><option value="hour"${r.unit==='hour'?' selected':''}>시간</option></select>
           <input type="number" id="editAmt_${r.id}" value="${amt}" min="0.5" step="0.5" style="${inpCss};width:64px">
         </div></td>
-        <td><input type="text" id="editReason_${r.id}" value="${(r.reason||'').replace(/"/g,'&quot;')}" placeholder="사유" style="${inpCss};width:130px"></td>
+        <td><input type="text" id="editReason_${r.id}" value="${escH(r.reason||'')}" placeholder="사유" style="${inpCss};width:130px"></td>
         <td class="mono" style="color:var(--text4);font-weight:700">${remainStr}</td>
         <td style="text-align:center;white-space:nowrap">
           <button onclick="saveLeaveEdit(${r.id})" style="border:none;background:var(--blue);cursor:pointer;color:#fff;font-size:11px;font-weight:700;padding:5px 9px;border-radius:6px" title="저장">저장</button>
@@ -2591,10 +2594,10 @@ function renderLeaveTable(){
       </tr>`;
     }
     return `<tr>
-      <td class="name">${emp.name}</td>
+      <td class="name">${escH(emp.name)}</td>
       <td class="mono">${normalizeToISO(r.date)}</td>
       <td class="mono">${fmtLeaveDisplay(r.days,r.hours,r.unit)}</td>
-      <td>${r.reason||'—'}</td>
+      <td>${escH(r.reason||'—')}</td>
       <td class="mono" style="color:${remain>5?'var(--green)':remain>2?'var(--yellow)':'var(--red)'};font-weight:700">${remainStr}</td>
       <td style="text-align:center;white-space:nowrap">
         <button onclick="editLeaveRecord(${r.id})" style="border:none;background:transparent;cursor:pointer;color:var(--text4);font-size:14px;padding:2px 5px" title="수정">✎</button>
