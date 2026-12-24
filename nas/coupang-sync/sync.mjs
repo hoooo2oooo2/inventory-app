@@ -86,6 +86,14 @@ async function send(payload) {
   if (out.skipped?.length) log('빈 결과라 덮어쓰지 않음:', out.skipped.join(', '));
 }
 
+// 처음 받은 응답의 "항목 이름"만 한 번 기록(값은 남기지 않음) — 화면이 읽는 이름과 맞는지 확인용
+const shown = new Set();
+function showNames(label, obj) {
+  if (!obj || shown.has(label)) return;
+  shown.add(label);
+  log(`${label} 항목:`, Object.keys(obj).join(', '));
+}
+
 let backfilled = false;
 async function runOnce() {
   const end = kstDay(-1);                                   // 어제까지
@@ -94,6 +102,7 @@ async function runOnce() {
   while (from <= end) {
     const to = addDays(from, 30) < end ? addDays(from, 30) : end;
     const orders = strip(await fetchRevenue(from, to));
+    showNames('주문', orders[0]); showNames('상품', orders[0]?.items?.[0]); showNames('배송비', orders[0]?.deliveryFee);
     const byDay = new Map();
     for (let d = from; d <= to; d = addDays(d, 1)) byDay.set(d, []);
     for (const o of orders) {
@@ -109,6 +118,7 @@ async function runOnce() {
   for (let i = 0; i < Math.ceil(days / 31) + 1; i++) {
     const month = new Date(Date.UTC(y, m - 1 - i, 1)).toISOString().slice(0, 7);
     const rows = await fetchSettlement(month);
+    showNames('지급', rows[0]);
     await send({ kind: 'settlement', month, rows });
     log(`지급 ${month}: ${rows.length}건 저장`);
   }
