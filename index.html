@@ -7961,6 +7961,22 @@ html.mob-native .lcr-det-val{font-size:15px;}
 .cp-pop .ln{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--bd);font-size:13px;}
 .cp-pop .ln span{color:var(--tx2);}
 .cp-pop .ln b{text-align:right;overflow-wrap:anywhere;}
+/* 로켓그로스 분석 표 — 글씨를 크고 진하게, 경고 줄은 글자색 대신 왼쪽 빨간 띠+옅은 바탕 (라이트·다크 공통) */
+#page-cprg .cp-tbl{font-size:14px;}
+#page-cprg .cp-tbl th{font-size:13px;color:var(--tx);font-weight:700;}
+#page-cprg .cp-tbl td{padding:11px 7px;color:var(--tx);font-weight:500;}
+#page-cprg .cp-tbl td.nm{font-size:14.5px;font-weight:700;}
+#page-cprg .cp-tbl td.nm small{font-weight:500;font-size:12px;}
+#page-cprg .cp-tbl td.key{font-size:18px;font-weight:800;}
+#page-cprg .cp-tbl td.need{color:var(--pr);}
+#page-cprg .cp-tbl td.days{font-size:15px;font-weight:700;}
+#page-cprg .cp-tbl td.sub{font-size:13px;}
+#page-cprg .cp-tbl td.sep{border-left:1px solid var(--tbl-head-line);}
+#page-cprg .cp-tbl tr.ref td{color:var(--tx);background:rgba(229,72,77,.09);}
+#page-cprg .cp-tbl tr.ref td:first-child{box-shadow:inset 4px 0 0 #d93036;}
+#page-cprg .cp-tbl tr.ref td.days{color:#e0343a;}
+#page-cprg .cp-tbl tr.ref td.need{color:var(--pr);}
+#page-cprg .cp-badge{font-size:12px;padding:4px 8px;}
 </style>
 <div class="cp-wrap">
   <div class="cp-top">
@@ -12777,10 +12793,12 @@ function _cprgTable(){
   const n=v=>`<td class="r">${v==null?na:_cpstWon(v)}</td>`;
   let cols, rows, tr;
   if(s.tab==='stock'){
-    cols=[['상품'],['현재고',68],['오늘',52],['어제',52],['7일',60],['30일',64],['하루평균',72],['남은일수',76],['입고추천',76],['상태',84]];
+    // 먼저 봐야 할 것(상태·상품·현재고·남은일수·입고추천)을 앞에 크게, 판매량은 뒤에 작게
+    cols=[['상태',92],['상품'],['현재고',80],['남은일수',82],['입고추천',88],['오늘',52],['어제',52],['7일',56],['30일',62],['하루평균',72]];
     rows=_cprgStockRows().filter(r=>s.filter==='soon'?(r.left!=null&&r.left<14):s.filter==='need'?r.need>0:s.filter==='idle'?r.idle:true);
     rows.sort((a,b)=> s.filter==='soon'?a.left-b.left : s.filter==='need'?b.need-a.need : s.filter==='idle'?b.stock-a.stock : b.d30-a.d30);
-    tr=r=>`<tr class="${r.left!=null&&r.left<14?'ref':''}">${nm(r)}${n(r.stock)}${n(r.today)}${n(r.y)}${n(r.d7)}${n(r.d30)}<td class="r">${r.avg.toFixed(1)}</td><td class="r">${r.left==null?na:Math.floor(r.left)+'일'}</td><td class="r b">${r.need?_cpstWon(r.need):na}</td><td>${_cprgBadge(r)}</td></tr>`;
+    const sm=(v,c='')=>`<td class="r sub ${c}">${v==null?na:_cpstWon(v)}</td>`;
+    tr=r=>`<tr class="${r.left!=null&&r.left<14?'ref':''}"><td>${_cprgBadge(r)}</td>${nm(r)}<td class="r key">${r.stock==null?na:_cpstWon(r.stock)}</td><td class="r days">${r.left==null?na:Math.floor(r.left)+'일'}</td><td class="r key need">${r.need?_cpstWon(r.need):na}</td>${sm(r.today,'sep')}${sm(r.y)}${sm(r.d7)}${sm(r.d30)}<td class="r sub">${r.avg.toFixed(1)}</td></tr>`;
   } else if(s.tab==='trend'){
     cols=[['상품'],['그 전 7일',84],['최근 7일',84],['증감',72],['30일',72],['현재고',72]];
     rows=_cprgStockRows().filter(r=>r.d7||r.p7).sort((a,b)=>(b.d7-b.p7)-(a.d7-a.p7));
