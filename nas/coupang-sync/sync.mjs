@@ -149,30 +149,45 @@ const pickReturn = (r) => ({
   createdAt: r.createdAt ?? null, reason1: r.cancelReasonCategory1 ?? null, reason2: r.cancelReasonCategory2 ?? null, fault: r.faultByType ?? null,
   items: (r.returnItems || []).map((i) => ({ vendorItemId: String(i.vendorItemId), name: i.vendorItemName ?? '', count: Number(i.cancelCount ?? i.purchaseCount) })),
 });
+// 쿠팡이 '시간초과(Read timed out)'를 돌려주면 다시 시도하고, 계속되면 기간을 반으로 나눠 조회
+async function returnRows(from, to, extra, tries = 0) {
+  try {
+    const all = [];
+    let token = '';
+    for (let page = 0; page < 500; page++) {
+      const body = await coupang(RETURNS, { createdAtFrom: from, createdAtTo: to, maxPerPage: 50, ...extra, ...(token ? { nextToken: token } : {}) });
+      if (!Array.isArray(body.data)) throw new Error(`반품 응답 형식이 다릅니다 (code ${body.code})`);
+      showNames('반품', body.data[0]); showNames('반품상품', body.data[0]?.returnItems?.[0]);
+      all.push(...body.data);
+      if (!body.nextToken || body.nextToken === token) break;
+      token = body.nextToken;
+    }
+    return all;
+  } catch (e) {
+    if (!/timed out|timeout|aborted/i.test(String(e.message))) throw e;
+    if (tries < 1) { await sleep(3000); return returnRows(from, to, extra, tries + 1); }
+    if (from >= to) throw e;
+    const half = Math.floor((Date.parse(to) - Date.parse(from)) / 86400e3 / 2);
+    const mid = addDays(from, half);
+    return [...await returnRows(from, mid, extra), ...await returnRows(addDays(mid, 1), to, extra)];
+  }
+}
 async function runRgReturns(from, today, orderIds, itemIds) {
   while (from <= today) {
-    const to = addDays(from, 27) < today ? addDays(from, 27) : today;
+    const to = addDays(from, 6) < today ? addDays(from, 6) : today;
     const found = new Map();
     let seen = 0;
     for (const extra of [{ status: 'RU' }, { status: 'UC' }, { status: 'CC' }, { status: 'PR' }, { cancelType: 'CANCEL' }]) {
-      let token = '';
-      for (let page = 0; page < 500; page++) {
-        const body = await coupang(RETURNS, { createdAtFrom: from, createdAtTo: to, maxPerPage: 50, ...extra, ...(token ? { nextToken: token } : {}) });
-        if (!Array.isArray(body.data)) throw new Error(`반품 응답 형식이 다릅니다 (code ${body.code})`);
-        showNames('반품', body.data[0]); showNames('반품상품', body.data[0]?.returnItems?.[0]);
-        for (const r of body.data) {
-          seen++;
-          if (orderIds.has(String(r.orderId)) || (r.returnItems || []).some((i) => itemIds.has(String(i.vendorItemId)))) found.set(String(r.receiptId), pickReturn(r));
-        }
-        if (!body.nextToken || body.nextToken === token) break;
-        token = body.nextToken;
+      for (const r of await returnRows(from, to, extra)) {
+        seen++;
+        if (orderIds.has(String(r.orderId)) || (r.returnItems || []).some((i) => itemIds.has(String(i.vendorItemId)))) found.set(String(r.receiptId), pickReturn(r));
       }
     }
     const byDay = new Map();
     for (let d = from; d <= to; d = addDays(d, 1)) byDay.set(d, []);
     for (const r of found.values()) byDay.get(String(r.createdAt).slice(0, 10))?.push(r);
     const entries = [...byDay].map(([day, rows]) => ({ day, rows }));
-    for (let i = 0; i < entries.length; i += 7) await send({ kind: 'rg_returns', days: entries.slice(i, i + 7) });
+    await send({ kind: 'rg_returns', days: entries });
     log(`로켓 반품·취소 ${from} ~ ${to}: 쿠팡 응답 ${seen}건 중 로켓그로스 ${found.size}건 저장`);
     from = addDays(to, 1);
   }
