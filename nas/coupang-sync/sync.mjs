@@ -26,12 +26,26 @@ const SETTLE = '/v2/providers/marketplace_openapi/apis/api/v1/settlement-histori
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }), ...a);
 
+// ── 조회 잠금 ── 쿠팡에는 아래 두 조회 주소에 GET 만 보낸다. 그 밖의 주소·방식은 보내기 전에 중단.
+//  (상품·가격·주문을 바꾸는 요청이 실수로 추가돼도 여기서 막힌다. 이 목록은 늘리지 말 것)
+const READ_ONLY_PATHS = Object.freeze([REVENUE, SETTLE]);
+// ── 저장 잠금 ── 가져온 데이터는 우리 Supabase 저장 함수로만 보낸다.
+const INGEST_ONLY = 'https://ywbekolvslixidpugepr.supabase.co/functions/v1/coupang-ingest';
+if (!CHECK && env.INGEST_URL !== INGEST_ONLY) { console.error('INGEST_URL 이 허용된 주소가 아니라 중단합니다.'); process.exit(1); }
+
+// 로그·상태 메시지에 키가 섞이지 않게 가림
+const safe = (msg) => ['COUPANG_ACCESS_KEY', 'COUPANG_SECRET_KEY', 'SYNC_TOKEN']
+  .reduce((s, k) => env[k] ? s.split(env[k]).join('***') : s, String(msg));
+
 async function coupang(path, params) {
+  if (!READ_ONLY_PATHS.includes(path)) throw new Error('허용되지 않은 쿠팡 요청이라 중단: ' + path);
   const query = new URLSearchParams(params).toString();
   const d = new Date().toISOString();                                   // 2026-12-24T01:02:03.000Z
   const signed = d.slice(2, 19).replace(/[-:]/g, '') + 'Z';             // 261224T010203Z
   const signature = createHmac('sha256', env.COUPANG_SECRET_KEY).update(signed + 'GET' + path + query).digest('hex');
   const res = await fetch(`${HOST}${path}?${query}`, {
+    method: 'GET',
+    redirect: 'error',                 // 다른 주소로 넘기면 따라가지 않음(인증 헤더 보호)
     headers: {
       Authorization: `CEA algorithm=HmacSHA256, access-key=${env.COUPANG_ACCESS_KEY}, signed-date=${signed}, signature=${signature}`,
       'Content-Type': 'application/json;charset=UTF-8',
@@ -77,6 +91,7 @@ async function fetchSettlement(month) {
 async function send(payload) {
   const res = await fetch(env.INGEST_URL, {
     method: 'POST',
+    redirect: 'error',
     headers: { 'Content-Type': 'application/json', 'x-sync-token': env.SYNC_TOKEN },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(60000),
@@ -140,8 +155,8 @@ if (CHECK) {
       await runOnce();
       await send({ kind: 'status', ok: true, message: '정상' });
     } catch (e) {
-      log('실패:', e.message);
-      await send({ kind: 'status', ok: false, message: e.message }).catch(() => {});
+      log('실패:', safe(e.message));
+      await send({ kind: 'status', ok: false, message: safe(e.message) }).catch(() => {});
       if (ONCE) process.exitCode = 1;
     }
     if (ONCE) break;
