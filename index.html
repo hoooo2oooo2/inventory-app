@@ -7977,6 +7977,18 @@ html.mob-native .lcr-det-val{font-size:15px;}
 #page-cprg .cp-tbl tr.ref td.days{color:#e0343a;}
 #page-cprg .cp-tbl tr.ref td.need{color:var(--pr);}
 #page-cprg .cp-badge{font-size:12px;padding:4px 8px;}
+#page-cprg .cp-tbl th.sortable{cursor:pointer;user-select:none;white-space:nowrap;}
+#page-cprg .cp-tbl th.sortable:hover,#page-cprg .cp-tbl th.on{color:var(--pr);}
+#page-cprg .cp-tbl th .ar{font-size:10px;margin-left:3px;opacity:.45;}
+#page-cprg .cp-tbl th.on .ar{opacity:1;}
+#page-cprg .cp-bar span{font-size:11px;color:var(--tx);}
+#page-cprg .cp-peek{display:none;position:absolute;z-index:30;width:270px;background:var(--bg);color:var(--tx);border:2px solid var(--pr);border-radius:12px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.25);pointer-events:none;}
+#page-cprg .cp-peek .d{font-size:13px;font-weight:700;}
+#page-cprg .cp-peek .v{font-size:24px;font-weight:800;color:var(--pr);margin-top:2px;}
+#page-cprg .cp-peek .n{font-size:13px;margin-bottom:6px;}
+#page-cprg .cp-peek .it{display:flex;gap:8px;font-size:12px;border-top:1px solid var(--tbl-line);padding:4px 0;}
+#page-cprg .cp-peek .it span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#page-cprg .cp-peek .h{font-size:11px;color:var(--tx2);margin-top:4px;}
 </style>
 <div class="cp-wrap">
   <div class="cp-top">
@@ -12622,7 +12634,7 @@ function cprgCanView(){
   return !!u && (cpstCanView() || u.name==='김종범' || u.username==='김종범');
 }
 var _cprg = null;
-function _cprgState(){ return _cprg || (_cprg={ tab:'stock', ym:_cprgDay(0).slice(0,7), filter:'all', sort:'d30', target:30, unit:'day', q:'', data:null, wing:{}, error:'', loading:false }); }
+function _cprgState(){ return _cprg || (_cprg={ tab:'stock', ym:_cprgDay(0).slice(0,7), filter:'all', sort:'d30', target:30, unit:'day', q:'', sorts:{}, pick:'', data:null, wing:{}, error:'', loading:false }); }
 function _cprgDay(ago){ return new Date(Date.now()+9*3600e3-ago*864e5).toISOString().slice(0,10); }
 function cprgInit(){ if(cprgCanView()) cprgLoad(); }
 async function cprgLoad(){
@@ -12643,7 +12655,48 @@ async function cprgLoad(){
   }catch(e){ s.error=e.message||String(e); }
   s.loading=false; cprgRender();
 }
-function cprgSet(k,v){ const s=_cprgState(); s[k]=v; if(k==='tab'){ s.q=''; s.filter='all'; } cprgRender(); }
+function cprgSet(k,v){ const s=_cprgState(); s[k]=v; if(k==='tab'){ s.q=''; s.filter='all'; } if(k==='tab'||k==='unit') s.pick=''; cprgRender(); }
+// 헤더 클릭: 작은 값부터 → 큰 값부터 → 원래 순서
+function cprgSort(t,i){ const s=_cprgState(), c=s.sorts[t]; if(!c||c.i!==i) s.sorts[t]={i,d:1}; else if(c.d===1) c.d=-1; else delete s.sorts[t]; if(t==='pick') _cprgPickTable(); else _cprgTable(); cpstStick('page-cprg'); }
+function _cprgSorted(t,rows,keys){
+  const c=_cprgState().sorts[t]; if(!c||!keys[c.i]) return rows;
+  const f=keys[c.i], empty=v=>v==null||Number.isNaN(v);
+  return [...rows].sort((a,b)=>{ const x=f(a), y=f(b); if(empty(x)||empty(y)) return empty(x)-empty(y); return (typeof x==='string' ? x.localeCompare(y,'ko') : x-y)*c.d; });   // 값 없는 줄은 항상 아래
+}
+function _cprgTh(t,i,label,right){
+  const c=_cprgState().sorts[t], on=c&&c.i===i;
+  return `<th class="sortable ${right?'r':''} ${on?'on':''}" title="클릭: 작은 순 → 큰 순 → 원래 순서" onclick="cprgSort('${t}',${i})">${label}<span class="ar">${on?(c.d===1?'▲':'▼'):'↕'}</span></th>`;
+}
+// 판매 추이: 묶음 키(일·주·월)
+function _cprgKey(d){ const u=_cprgState().unit; if(u==='month') return d.slice(0,7); if(u==='week'){ const t=new Date(d+'T00:00:00Z'); t.setUTCDate(t.getUTCDate()-(t.getUTCDay()+6)%7); return t.toISOString().slice(0,10); } return d; }
+function _cprgKeyLabel(k){ const u=_cprgState().unit, md=+k.slice(5,7)+'월 '+(+k.slice(8))+'일'; return u==='month' ? k.slice(0,4)+'년 '+(+k.slice(5))+'월' : u==='week' ? md+' 주' : md+' ('+'일월화수목금토'[new Date(k+'T00:00:00Z').getUTCDay()]+')'; }
+function _cprgSoldRows(k){
+  const map=new Map(), names=new Map(), lines=_cprgLines(); lines.forEach(l=>{ if(l.name) names.set(l.id,l.name); });
+  lines.filter(l=>_cprgKey(l.day)===k).forEach(l=>{ let r=map.get(l.id); if(!r){ const info=_cprgInfo(l.id,names); map.set(l.id, r={ name:info.name, code:info.code, qty:0, sale:0, orders:new Set() }); } r.qty+=l.qty; r.sale+=l.qty*l.price; r.orders.add(l.orderId); });
+  return [...map.values()].map(r=>({ ...r, orders:r.orders.size })).sort((a,b)=>b.qty-a.qty);
+}
+function cprgHover(k,el){
+  const box=document.getElementById('cprgPeek'); if(!box) return;
+  const rows=_cprgSoldRows(k), sum=f=>rows.reduce((a,r)=>a+r[f],0);
+  box.innerHTML=`<div class="d">${_cprgKeyLabel(k)}</div><div class="v">${_cpstWon(sum('sale'))}원</div><div class="n">판매 ${_cpstWon(sum('qty'))}개 · 상품 ${rows.length}종</div>`
+    + rows.slice(0,3).map(r=>`<div class="it"><span>${escAttr(r.name)}</span><b>${_cpstWon(r.qty)}개</b></div>`).join('') + '<div class="h">누르면 전체 목록</div>';
+  box.style.display='block';
+  const card=box.parentElement.getBoundingClientRect(), b=el.getBoundingClientRect(), w=box.offsetWidth;
+  let left=b.right-card.left+10; if(left+w>card.width-8) left=b.left-card.left-w-10;
+  box.style.left=Math.max(8,left)+'px'; box.style.top='56px';
+}
+function cprgHoverOff(){ const box=document.getElementById('cprgPeek'); if(box) box.style.display='none'; }
+function cprgPick(k){ const s=_cprgState(); s.pick=s.pick===k?'':k; delete s.sorts.pick; document.querySelectorAll('#cprgBody .cp-bar').forEach(b=>b.classList.toggle('on',b.dataset.k===s.pick)); cprgHoverOff(); _cprgPickTable(); }
+function _cprgPickTable(){
+  const box=document.getElementById('cprgPick'); if(!box) return;
+  const s=_cprgState(); if(!s.pick){ box.innerHTML=''; return; }
+  const all=_cprgSoldRows(s.pick), sum=f=>all.reduce((a,r)=>a+r[f],0);
+  const rows=_cprgSorted('pick', all, [r=>r.name, r=>r.qty, r=>r.orders, r=>r.sale]);
+  box.innerHTML=`<div class="cp-card"><div class="cp-head"><b style="font-size:14px">${_cprgKeyLabel(s.pick)} 판매 상품 — ${_cpstWon(sum('qty'))}개 · ${_cpstWon(sum('sale'))}원</b><button class="btn btn-sm" style="margin-left:auto" onclick="cprgPick('${s.pick}')">닫기</button></div>`
+    + `<table class="cp-tbl"><colgroup><col><col style="width:88px"><col style="width:88px"><col style="width:120px"></colgroup><thead><tr>${['상품','판매수량','주문건수','판매액'].map((l,i)=>_cprgTh('pick',i,l,i>0)).join('')}</tr></thead><tbody>`
+    + rows.map(r=>`<tr><td class="nm">${escAttr(r.name)}${r.code?`<small>[${escAttr(r.code)}]</small>`:''}</td><td class="r key">${_cpstWon(r.qty)}</td><td class="r">${_cpstWon(r.orders)}</td><td class="r">${_cpstWon(r.sale)}</td></tr>`).join('')
+    + '</tbody></table></div><div style="height:14px"></div>';
+}
 function cprgMove(n){ const s=_cprgState(), [y,m]=s.ym.split('-').map(Number), d=new Date(Date.UTC(y,m-1+n,1)); cprgSet('ym',d.toISOString().slice(0,7)); }
 function cprgSearch(v){ _cprgState().q=v; _cprgTable(); }
 function _cprgInfo(id, names){
@@ -12662,7 +12715,9 @@ function _cprgCancelRows(){
   const s=_cprgState(), map=new Map();
   s.data.excelRows.filter(r=>String(r.date).startsWith(s.ym)).forEach(x=>{
     const id=String(x.optionId);
-    let r=map.get(id); if(!r) map.set(id, r={ name:[x.productName,x.optionName].filter(Boolean).join(' · '), code:'', gross:0, cancel:0, amount:0 });
+    let r=map.get(id);
+    if(!r){ const bdId=_rgOptionMap[id], bd=bdId!=null?s.data.bd.get(String(bdId)):null;   // 백데이터에 매칭한 상품명 우선
+      map.set(id, r={ name:(bd&&bd.name)||[x.productName,x.optionName].filter(Boolean).join(' · '), code:bd?bd.code||'':'', gross:0, cancel:0, amount:0 }); }
     r.gross+=_cpstNum(x.grossQty); r.cancel+=Math.abs(_cpstNum(x.cancelQty)); r.amount+=Math.abs(_cpstNum(x.cancelAmount));
   });
   return [...map.values()];
@@ -12751,14 +12806,13 @@ function cprgRender(){
     root.innerHTML=`<div class="cp-kpis">${_cpstKpi('현재 로켓 재고',_cpstWon(sum('stock'))+'개',`${rows.filter(r=>r.stock!=null).length}개 옵션`,true)}${_cpstKpi('판매수량',_cpstWon(sum('d7'))+'개',`최근 7일 · 어제 ${_cpstWon(sum('y'))} · 오늘 ${_cpstWon(sum('today'))} · 30일 ${_cpstWon(sum('d30'))}`)}${_cpstKpi('품절 임박',soon+'개','재고가 14일 안에 끝남')}${_cpstKpi('안 팔리는 재고',idle+'개','재고는 있는데 30일 판매 0')}</div>`
       + card(`<div class="cp-seg">${chip('all','전체')}${chip('soon','품절 임박 '+soon)}${chip('need','입고 필요 '+need)}${chip('idle','안 팔림 '+idle)}</div><label style="font-size:12px;color:var(--tx2)">목표 <input type="number" min="1" max="180" value="${s.target}" style="width:64px;margin:0" onchange="cprgSet('target',Math.max(1,Math.min(180,+this.value||30)))"> 일치</label>${search}`);
   } else if(s.tab==='trend'){
-    const lines=_cprgLines(), key=d=>{ if(s.unit==='month') return d.slice(0,7); if(s.unit==='week'){ const t=new Date(d+'T00:00:00Z'); t.setUTCDate(t.getUTCDate()-(t.getUTCDay()+6)%7); return t.toISOString().slice(0,10); } return d; };
-    const g=new Map(); s.data.days.forEach(d=>{ if(!g.has(key(d.day))) g.set(key(d.day),{qty:0,sale:0}); });
-    lines.forEach(l=>{ const x=g.get(key(l.day)); x.qty+=l.qty; x.sale+=l.qty*l.price; });
-    const bars=[...g].slice(-(s.unit==='day'?31:s.unit==='week'?13:7)), max=Math.max(1,...bars.map(b=>b[1].qty));
+    const g=new Map(); s.data.days.forEach(d=>{ if(!g.has(_cprgKey(d.day))) g.set(_cprgKey(d.day),{qty:0,sale:0}); });
+    _cprgLines().forEach(l=>{ const x=g.get(_cprgKey(l.day)); x.qty+=l.qty; x.sale+=l.qty*l.price; });
+    const bars=[...g].slice(-(s.unit==='day'?31:s.unit==='week'?13:7)), max=Math.max(1,...bars.map(x=>x[1].qty));
     const u=(v,l)=>`<button class="${s.unit===v?'on':''}" onclick="cprgSet('unit','${v}')">${l}</button>`;
-    root.innerHTML=`<div class="cp-card"><div class="cp-head"><div class="cp-seg">${u('day','일별')}${u('week','주별')}${u('month','월별')}</div><span style="font-size:12px;color:var(--tx2)">막대 = 판매수량 (올려 놓으면 매출)</span></div><div class="cp-chart">`
-      + bars.map(([k,v])=>`<div class="cp-bar" title="${k} · ${_cpstWon(v.qty)}개 · ${_cpstWon(v.sale)}원"><span>${_cpstWon(v.qty)}</span><i style="height:${v.qty/max*130}px"></i><span>${s.unit==='month'?+k.slice(5)+'월':+k.slice(8)}</span></div>`).join('')
-      + `</div></div><div style="height:14px"></div>` + card(`<b style="font-size:13px">상품별 변화 — 최근 7일과 그 전 7일</b>${search}`);
+    root.innerHTML=`<div class="cp-card" style="position:relative"><div class="cp-head"><div class="cp-seg">${u('day','일별')}${u('week','주별')}${u('month','월별')}</div><span style="font-size:13px;color:var(--tx)">막대에 올리면 매출 미리보기 · 누르면 판매 목록</span></div><div class="cp-chart">`
+      + bars.map(([k,v])=>`<button type="button" class="cp-bar ${s.pick===k?'on':''}" data-k="${k}" aria-label="${_cprgKeyLabel(k)} ${_cpstWon(v.qty)}개 ${_cpstWon(v.sale)}원" onmouseenter="cprgHover('${k}',this)" onfocus="cprgHover('${k}',this)" onmouseleave="cprgHoverOff()" onblur="cprgHoverOff()" onclick="cprgPick('${k}')"><span>${_cpstWon(v.qty)}</span><i style="height:${v.qty/max*130}px"></i><span>${s.unit==='month'?+k.slice(5)+'월':+k.slice(8)}</span></button>`).join('')
+      + `</div><div class="cp-peek" id="cprgPeek"></div></div><div style="height:14px"></div><div id="cprgPick"></div>` + card(`<b style="font-size:13px">상품별 변화 — 최근 7일과 그 전 7일</b>${search}`);
   } else if(s.tab==='order'){
     root.innerHTML=card(`<b style="font-size:13px">${s.ym} 주문</b>${search}`);
   } else if(s.tab==='ret'){
@@ -12775,7 +12829,7 @@ function cprgRender(){
     if(s.wing[s.ym]==='busy') return;
     root.innerHTML=card(`<b style="font-size:13px">${s.ym} 윙(판매자배송) · 로켓그로스 비교 — 상품코드 기준</b>${search}`);
   }
-  _cprgTable(); cpstStick('page-cprg');
+  _cprgTable(); _cprgPickTable(); cpstStick('page-cprg');
 }
 async function _cprgLoadWing(ym){
   const s=_cprgState(); if(s.wing[ym]) return;
@@ -12791,8 +12845,10 @@ function _cprgTable(){
   const s=_cprgState(), q=s.q.trim().toLowerCase(), hit=r=>!q || (r.name+' '+(r.code||'')+' '+(r.orderId||'')).toLowerCase().includes(q);
   const na='<span style="color:var(--tx2)">-</span>', nm=r=>`<td class="nm">${escAttr(r.name)}${r.code?`<small>[${escAttr(r.code)}]</small>`:''}</td>`;
   const n=v=>`<td class="r">${v==null?na:_cpstWon(v)}</td>`;
-  let cols, rows, tr;
+  let cols, rows, tr, keys;
+  const rank=r=>!r||r.stock==null?null:!r.avg?4:r.stock<=0?0:r.left<14?1:r.need>0?2:3, nameKey=r=>r.name, ratio=(a,b)=>b>0?a/b:null;
   if(s.tab==='stock'){
+    keys=[rank, nameKey, r=>r.stock, r=>r.left, r=>r.need, r=>r.today, r=>r.y, r=>r.d7, r=>r.d30, r=>r.avg];
     // 먼저 봐야 할 것(상태·상품·현재고·남은일수·입고추천)을 앞에 크게, 판매량은 뒤에 작게
     cols=[['상태',92],['상품'],['현재고',80],['남은일수',82],['입고추천',88],['오늘',52],['어제',52],['7일',56],['30일',62],['하루평균',72]];
     rows=_cprgStockRows().filter(r=>s.filter==='soon'?(r.left!=null&&r.left<14):s.filter==='need'?r.need>0:s.filter==='idle'?r.idle:true);
@@ -12800,19 +12856,23 @@ function _cprgTable(){
     const sm=(v,c='')=>`<td class="r sub ${c}">${v==null?na:_cpstWon(v)}</td>`;
     tr=r=>`<tr class="${r.left!=null&&r.left<14?'ref':''}"><td>${_cprgBadge(r)}</td>${nm(r)}<td class="r key">${r.stock==null?na:_cpstWon(r.stock)}</td><td class="r days">${r.left==null?na:Math.floor(r.left)+'일'}</td><td class="r key need">${r.need?_cpstWon(r.need):na}</td>${sm(r.today,'sep')}${sm(r.y)}${sm(r.d7)}${sm(r.d30)}<td class="r sub">${r.avg.toFixed(1)}</td></tr>`;
   } else if(s.tab==='trend'){
+    keys=[nameKey, r=>r.p7, r=>r.d7, r=>r.d7-r.p7, r=>r.d30, r=>r.stock];
     cols=[['상품'],['그 전 7일',84],['최근 7일',84],['증감',72],['30일',72],['현재고',72]];
     rows=_cprgStockRows().filter(r=>r.d7||r.p7).sort((a,b)=>(b.d7-b.p7)-(a.d7-a.p7));
     tr=r=>`<tr class="${r.d7<r.p7?'ref':''}">${nm(r)}${n(r.p7)}${n(r.d7)}<td class="r b">${r.d7>=r.p7?'▲':'▼'} ${_cpstWon(Math.abs(r.d7-r.p7))}</td>${n(r.d30)}${n(r.stock)}</tr>`;
   } else if(s.tab==='order'){
     cols=[['결제시각',104],['주문번호',132],['상품'],['수량',56],['단가',84],['금액',96],['재고 상태',84]];
     const stockOf=new Map(_cprgStockRows().map(r=>[r.id,r]));
+    keys=[r=>r.at, r=>String(r.orderId), nameKey, r=>r.qty, r=>r.price, r=>r.qty*r.price, r=>rank(stockOf.get(r.id))];
     rows=_cprgLines().filter(l=>l.day.startsWith(s.ym)).sort((a,b)=>b.at-a.at);
     tr=r=>`<tr><td>${new Date(r.at+9*3600e3).toISOString().slice(5,16).replace('T',' ')}</td><td>${escAttr(r.orderId)}</td>${nm(r)}${n(r.qty)}${n(r.price)}${n(r.qty*r.price)}<td>${_cprgBadge(stockOf.get(r.id))}</td></tr>`;
   } else if(s.tab==='ret'){
+    keys=[nameKey, r=>r.gross, r=>r.cancel, r=>ratio(r.cancel,r.gross), r=>r.amount];
     cols=[['상품'],['취소 전 판매',96],['취소·반품',84],['비율',64],['취소 금액',108]];
     rows=_cprgCancelRows().filter(r=>r.cancel).sort((a,b)=>b.cancel-a.cancel);
     tr=r=>`<tr>${nm(r)}${n(r.gross)}<td class="r b">${_cpstWon(r.cancel)}</td><td class="r">${r.gross?(r.cancel/r.gross*100).toFixed(0)+'%':na}</td>${n(r.amount)}</tr>`;
   } else if(s.tab==='profit'){
+    keys=[nameKey, r=>r.qty, r=>r.sale, r=>r.fee, r=>r.known?r.cost:null, r=>r.profit, r=>r.known?ratio(r.profit,r.sale):null];
     cols=[['상품'],['판매수량',72],['판매액',100],['수수료·물류',96],['원가',96],['추정이익',100],['이익률',64]];
     rows=_cprgProfit().rows.sort((a,b)=>(b.profit??-Infinity)-(a.profit??-Infinity));
     tr=r=>`<tr class="${r.known&&r.profit<0?'ref':''}">${nm(r)}${n(r.qty)}${n(r.sale)}<td class="r">${_cpstWon(r.fee)}${r.noFee?'*':''}</td>${n(r.known?r.cost:null)}<td class="r b">${r.known?_cpstWon(r.profit):na}</td><td class="r">${r.known&&r.sale?(r.profit/r.sale*100).toFixed(0)+'%':na}</td></tr>`;
@@ -12822,6 +12882,7 @@ function _cprgTable(){
     const names=new Map(); _cprgLines().forEach(l=>{ if(l.name) names.set(l.id,l.name); });
     _cprgLines().filter(l=>l.day.startsWith(s.ym)).forEach(l=>{ const i=_cprgInfo(l.id,names); add(i.code, i.bd?i.bd.name:i.name, 'r', l.qty, l.qty*l.price); });
     w.orders.forEach(o=>{ const sg=o.saleType==='REFUND'?-1:1; (o.items||[]).forEach(i=>add(String(i.externalSellerSkuCode||''), i.productName||'', 'w', sg*Math.abs(_cpstNum(i.quantity)), sg*Math.abs(_cpstNum(i.saleAmount)))); });
+    keys=[nameKey, r=>r.wq, r=>r.ws, r=>r.rq, r=>r.rs, r=>ratio(Math.max(0,r.rq), Math.max(0,r.wq)+Math.max(0,r.rq))];
     cols=[['상품'],['윙 수량',72],['윙 매출',108],['로켓 수량',76],['로켓 매출',108],['로켓 비중',76]];
     rows=[...g.values()].sort((a,b)=>(b.ws+b.rs)-(a.ws+a.rs));
     tr=r=>`<tr>${nm(r)}${n(r.wq)}${n(r.ws)}${n(r.rq)}${n(r.rs)}<td class="r b">${r.wq+r.rq>0?Math.round(Math.max(0,r.rq)/(Math.max(0,r.wq)+Math.max(0,r.rq))*100)+'%':na}</td></tr>`;
@@ -12829,8 +12890,9 @@ function _cprgTable(){
   rows=rows.filter(hit);
   // 상품 칸이 지나치게 넓어지지 않게, 화면 폭을 열 구성에 맞춘다(좁은 창에서는 그대로 줄어듦)
   box.closest('.cp-wrap').style.maxWidth=Math.max(880, cols.reduce((a,c)=>a+(c[1]||0),0)+440)+'px';
+  rows=_cprgSorted(s.tab,rows,keys);
   const total=rows.length; rows=rows.slice(0,300);
-  box.innerHTML = total ? `<table class="cp-tbl"><colgroup>${cols.map(c=>c[1]?`<col style="width:${c[1]}px">`:'<col>').join('')}</colgroup><thead><tr>${cols.map(c=>`<th class="${c[1]&&!/주문번호|결제시각|접수일|구분|사유|상태/.test(c[0])?'r':''}">${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(tr).join('')}</tbody></table>${total>rows.length?`<div class="cp-more">${total}건 중 300건 표시 — 검색해서 좁혀 보세요.</div>`:''}`
+  box.innerHTML = total ? `<table class="cp-tbl"><colgroup>${cols.map(c=>c[1]?`<col style="width:${c[1]}px">`:'<col>').join('')}</colgroup><thead><tr>${cols.map((c,i)=>_cprgTh(s.tab,i,c[0],c[1]&&!/주문번호|결제시각|접수일|구분|사유|상태/.test(c[0]))).join('')}</tr></thead><tbody>${rows.map(tr).join('')}</tbody></table>${total>rows.length?`<div class="cp-more">${total}건 중 300건 표시 — 검색해서 좁혀 보세요.</div>`:''}`
     : '<div class="cp-empty">해당하는 내역이 없습니다.</div>';
 }
 
