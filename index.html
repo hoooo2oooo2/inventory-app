@@ -12617,7 +12617,10 @@ async function cprgLoad(){
     const sync=sb.from('coupang_rg_status').select('*').then(({data,error})=>{ if(error) throw error; return data&&data[0]; });
     const bdLoad=(async()=>{ const all=[]; for(let f=0;;f+=1000){ const {data,error}=await sb.from('backdata').select('id,code,name,price').order('id').range(f,f+999); if(error) throw error; all.push(...data); if(data.length<1000) return all; } })();
     const [days,ret,exc,invRow,status,bd]=await Promise.all([q('coupang_rg_order_days','day,orders'), q('coupang_rg_returns','day,rows'), q('coupang_rg_exchanges','day,rows'), inv, sync, bdLoad, loadRgOptionMap(), loadRgFeeMap(), loadRgPackMultiplier()]);
-    s.data={ days, ret, exc, inv:invRow, status, bd:new Map(bd.map(r=>[String(r.id),r])) };
+    // 주문이 없는 옵션의 상품명은 셀러인사이트 업로드 자료에서 가져온다(읽기만)
+    const excelNames=new Map();
+    for(const ym of [...new Set([0,31,62,93].map(n=>_cprgDay(n).slice(0,7)))]) (await cloudKvLoad('rg_products_'+ym)||[]).forEach(r=>{ if(r.productName) excelNames.set(String(r.optionId), [r.productName,r.optionName].filter(Boolean).join(' · ')); });
+    s.data={ excelNames, days, ret, exc, inv:invRow, status, bd:new Map(bd.map(r=>[String(r.id),r])) };
     s.wing={};
   }catch(e){ s.error=e.message||String(e); }
   s.loading=false; cprgRender();
@@ -12627,7 +12630,7 @@ function cprgMove(n){ const s=_cprgState(), [y,m]=s.ym.split('-').map(Number), d
 function cprgSearch(v){ _cprgState().q=v; _cprgTable(); }
 function _cprgInfo(id, names){
   const d=_cprgState().data, bdId=_rgOptionMap[id], bd=bdId!=null?d.bd.get(String(bdId)):null, fee=_rgFeeMap[id];
-  const name=names.get(id) || (fee&&[fee.productName,fee.optionName].filter(Boolean).join(' · ')) || (bd&&bd.name) || '옵션 '+id;
+  const name=names.get(id) || (d.excelNames&&d.excelNames.get(id)) || (fee&&[fee.productName,fee.optionName].filter(Boolean).join(' · ')) || (bd&&bd.name) || '옵션 '+id;
   return { name, bd, bdId, fee, code:bd?bd.code:'' };
 }
 // 주문을 상품 줄 단위로 펼침
@@ -12670,7 +12673,8 @@ function _cprgStockRows(){
     if(l.day>=d7) r.d7+=l.qty; else if(l.day>=d14) r.p7+=l.qty;
     r.d30+=l.qty;
   });
-  return [...map.values()].map(r=>{
+  // 재고도 없고 최근 30일 판매도 없는 옵션은 표에서 뺀다
+  return [...map.values()].filter(r=>r.stock>0||r.d30||r.today).map(r=>{
     const info=_cprgInfo(r.id,names), avg=r.d7/7*0.6+r.d30/30*0.4;
     const left=r.stock!=null && avg>0 ? r.stock/avg : null;
     const need=r.stock!=null ? Math.max(0, Math.ceil(avg*s.target - r.stock)) : 0;
@@ -12736,7 +12740,7 @@ function cprgRender(){
     root.innerHTML=card(`<b style="font-size:13px">${s.ym} 반품·교환·취소 (접수일 기준)</b>${search}`);
   } else if(s.tab==='profit'){
     const {tot,miss,rows}=_cprgProfit(), rate=tot.sale?tot.profit/tot.sale*100:0, noFee=rows.filter(r=>r.noFee).length;
-    root.innerHTML=`<div class="cp-kpis">${_cpstKpi('추정 이익',_cpstWon(tot.profit)+'원',`판매액 대비 ${rate.toFixed(1)}% · 광고비·보관료 차감 전`,true)}${_cpstKpi('판매액',_cpstWon(tot.sale)+'원',_cpstWon(tot.qty)+'개')}${_cpstKpi('수수료·입출고·배송',_cpstWon(tot.fee)+'원','부가세 포함 추정')}${_cpstKpi('원가',_cpstWon(tot.cost)+'원','백데이터·로켓 공급가')}</div>`
+    root.innerHTML=`<div class="cp-warn">⚠ 지금은 <b>취소·반품을 빼지 않은</b> 금액입니다. 실제보다 크게 나오니 참고용으로만 보세요.</div><div style="height:14px"></div><div class="cp-kpis">${_cpstKpi('추정 이익',_cpstWon(tot.profit)+'원',`판매액 대비 ${rate.toFixed(1)}% · 광고비·보관료 차감 전`,true)}${_cpstKpi('판매액',_cpstWon(tot.sale)+'원',_cpstWon(tot.qty)+'개')}${_cpstKpi('수수료·입출고·배송',_cpstWon(tot.fee)+'원','부가세 포함 추정')}${_cpstKpi('원가',_cpstWon(tot.cost)+'원','백데이터·로켓 공급가')}</div>`
       + (miss.n||noFee?`<div class="cp-warn">⚠ ${miss.n?`원가를 모르는 상품 ${miss.n}개(판매액 ${_cpstWon(miss.sale)}원)는 합계에서 뺐습니다. `:''}${noFee?`입출고비·배송비가 등록 안 된 상품 ${noFee}개는 이익이 실제보다 크게 나옵니다.`:''}</div><div style="height:14px"></div>`:'')
       + card(`<b style="font-size:13px">상품별 추정 이익</b>${search}`);
   } else {
