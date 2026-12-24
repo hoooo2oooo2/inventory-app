@@ -12341,6 +12341,8 @@ function cpstRender(){
   const scope=s.day ? lines.filter(l=>l.day===s.day) : lines, k=_cpstSum(scope);
   const orders=new Set(scope.filter(l=>!l.refund).map(l=>l.orderId)).size, refunds=new Set(scope.filter(l=>l.refund).map(l=>l.orderId)).size;
   const [y,m]=s.ym.split('-').map(Number), n=new Date(Date.UTC(y,m,0)).getUTCDate();
+  // 판매자 부담 할인쿠폰 — 정산금액이 '매출−수수료'보다 작은 이유라서 카드에 함께 표시
+  const coupon=s.days.filter(d=>!s.day||d.day===s.day).reduce((a,d)=>a+d.orders.reduce((b,o)=>b+(o.items||[]).reduce((c,i)=>c+(o.saleType==='REFUND'?-1:1)*Math.abs(_cpstNum(i.sellerDiscountCoupon)+_cpstNum(i.downloadableCoupon)),0),0),0);
   const byDay={}; lines.forEach(l=>byDay[l.day]=(byDay[l.day]||0)+l.sale);
   const max=Math.max(1,...Object.values(byDay).map(Math.abs));
   let bars='';
@@ -12351,7 +12353,7 @@ function cpstRender(){
   // 응답 항목 이름이 예상과 다르면 0원으로 보이므로 알려 준다
   const odd = lines.some(l=>l.key!=='__ship') && !all.sale && !all.pay;
   root.innerHTML = (odd?'<div class="cp-warn">⚠ 금액 항목을 읽지 못했습니다. 쿠팡 응답 형식 확인이 필요합니다.</div>':'')
-    + `<div class="cp-kpis">${_cpstKpi((s.day?s.day.slice(5)+' ':'')+'매출액',_cpstWon(k.sale)+'원',`${_cpstWon(k.qty)}개`,true)}${_cpstKpi('판매수수료',_cpstWon(k.fee)+'원',k.sale?`매출의 ${(k.fee/k.sale*100).toFixed(1)}%`:'')}${_cpstKpi('정산대상액',_cpstWon(k.pay+k.ship)+'원',k.ship?`배송비 ${_cpstWon(k.ship)}원 포함`:'')}${_cpstKpi('주문',_cpstWon(orders)+'건',refunds?`환불 ${refunds}건`:'환불 없음')}</div>
+    + `<div class="cp-kpis">${_cpstKpi((s.day?s.day.slice(5)+' ':'')+'매출액',_cpstWon(k.sale)+'원',`${_cpstWon(k.qty)}개`,true)}${_cpstKpi('판매수수료',_cpstWon(k.fee)+'원',k.sale?`매출의 ${(k.fee/k.sale*100).toFixed(1)}%`:'')}${_cpstKpi('정산금액',_cpstWon(k.pay+k.ship)+'원',[coupon?`판매자 쿠폰 ${_cpstWon(coupon)}원 차감`:'',k.ship?`배송비 ${_cpstWon(k.ship)}원 포함`:''].filter(Boolean).join(' · '))}${_cpstKpi('주문',_cpstWon(orders)+'건',refunds?`환불 ${refunds}건`:'환불 없음')}</div>
     <div class="cp-card"><div class="cp-head"><b>일별 매출액</b><span>매출인식일 기준 · 최고 ${_cpstWon(max)}원 · 막대를 누르면 그날만 보기</span></div><div class="cp-chart">${bars}</div></div>
     <div class="cp-card"><div class="cp-head"><div class="cp-seg"><button class="${s.view==='prod'?'on':''}" onclick="cpstSet('view','prod')">상품별</button><button class="${s.view==='order'?'on':''}" onclick="cpstSet('view','order')">주문별</button></div>${s.day?`<button class="btn btn-sm" onclick="cpstPickDay('${s.day}')">${s.day.slice(5)} ✕ 전체 보기</button>`:''}<input id="cpstQ" placeholder="상품명·옵션·주문번호 검색" value="${escAttr(s.q)}" oninput="cpstSearch(this.value)"></div><div id="cpstTable"></div></div>`;
   _cpstRenderTable();
@@ -12389,7 +12391,7 @@ function _cpstRenderSettle(root){
 }
 function cpstSettleDetail(i){
   const r=_cpstState().settle?.rows?.[i]; if(!r) return;
-  const L={ settlementType:'구분', settlementDate:'지급일', revenueRecognitionYearMonth:'매출인식월', revenueRecognitionDateFrom:'인식 시작일', revenueRecognitionDateTo:'인식 종료일', totalSale:'총 판매액', serviceFee:'판매수수료', settlementTargetAmount:'정산대상액', settlementAmount:'지급비율 적용액', lastAmount:'유보액', pendingReleasedAmount:'지급보류 해제액', sellerDiscountCoupon:'판매자 즉시할인쿠폰', downloadableCoupon:'다운로드쿠폰', sellerServiceFee:'서버 이용료', courantee:'쿠런티 수수료', deductionAmount:'전담택배비 등 공제', debtOfLastWeek:'전주 채무', finalAmount:'최종 지급액', status:'상태' };
+  const L={ settlementType:'구분', settlementDate:'지급일', revenueRecognitionYearMonth:'매출인식월', revenueRecognitionDateFrom:'인식 시작일', revenueRecognitionDateTo:'인식 종료일', totalSale:'총 판매액', serviceFee:'판매수수료', settlementTargetAmount:'정산대상액', settlementAmount:'지급비율 적용액', lastAmount:'유보액', pendingReleasedAmount:'지급보류 해제액', sellerDiscountCoupon:'판매자 즉시할인쿠폰', downloadableCoupon:'다운로드쿠폰', sellerServiceFee:'서버 이용료', couranteeFee:'보증 서비스 수수료', couranteeCustomerReward:'보증 고객 보상', storeFeeDiscount:'스토어 수수료 할인', dedicatedDeliveryAmount:'전담택배비', deductionAmount:'기타 공제', debtOfLastWeek:'전주 채무', finalAmount:'최종 지급액', status:'상태' };
   const d=document.createElement('div'); d.className='cp-pop'; d.onclick=e=>{ if(e.target===d || e.target.closest('.x')) d.remove(); };
   d.innerHTML=`<div class="box"><div class="cp-head"><b>지급 상세</b><button class="btn btn-sm x">닫기</button></div>`
     + Object.entries(r).filter(([,v])=>v!==null && typeof v!=='object').map(([k,v])=>`<div class="ln"><span>${escAttr(L[k]||k)}</span><b>${typeof v==='number'?v.toLocaleString():escAttr(v)}</b></div>`).join('')+'</div>';
