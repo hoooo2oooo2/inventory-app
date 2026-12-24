@@ -29,6 +29,10 @@ create table if not exists public.coupang_rg_inventory (
 create table if not exists public.coupang_rg_returns (
   day date primary key, rows jsonb not null, cnt integer not null, synced_at timestamptz not null default now()
 );
+-- 교환: 접수일 하루 = 1행 (같은 원칙 — 고객 정보 저장 안 함)
+create table if not exists public.coupang_rg_exchanges (
+  day date primary key, rows jsonb not null, cnt integer not null, synced_at timestamptz not null default now()
+);
 create table if not exists public.coupang_rg_status (
   id integer primary key default 1 check (id = 1), last_try timestamptz, last_ok timestamptz, message text
 );
@@ -37,6 +41,10 @@ alter table public.coupang_rg_order_days enable row level security;
 alter table public.coupang_rg_inventory  enable row level security;
 alter table public.coupang_rg_status     enable row level security;
 alter table public.coupang_rg_returns    enable row level security;
+alter table public.coupang_rg_exchanges  enable row level security;
+create policy coupang_rg_read on public.coupang_rg_exchanges  for select to authenticated using (public.can_view_coupang_rg());
+revoke all on public.coupang_rg_exchanges from anon;
+revoke insert, update, delete, truncate on public.coupang_rg_exchanges from authenticated;
 create policy coupang_rg_read on public.coupang_rg_returns    for select to authenticated using (public.can_view_coupang_rg());
 revoke all on public.coupang_rg_returns from anon;
 revoke insert, update, delete, truncate on public.coupang_rg_returns from authenticated;
@@ -55,5 +63,5 @@ on conflict do nothing;
 select p.username, p.name from public.coupang_rg_viewers v join public.app_profiles p using (user_id);
 
 -- ───────── ROLLBACK ─────────
--- drop table public.coupang_rg_returns, public.coupang_rg_order_days, public.coupang_rg_inventory, public.coupang_rg_status, public.coupang_rg_viewers cascade;
+-- drop table public.coupang_rg_exchanges, public.coupang_rg_returns, public.coupang_rg_order_days, public.coupang_rg_inventory, public.coupang_rg_status, public.coupang_rg_viewers cascade;
 -- drop function public.can_view_coupang_rg();
