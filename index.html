@@ -34092,6 +34092,7 @@ async function saveBdCombo(){
     addHistory({menu:'매출관리',type:'edit',code:row.code,name:row.name,desc:editKey?'세트제품 수정':'세트제품 등록',before:'-',after:editKey?'수정':'등록',user:'수동'});
     closeModal('bdComboModal');
     renderBdTable();
+    if(_revPage==='upload') revUpCheckAll();
   }catch(e){ alert('저장 실패: '+e.message); }
   finally{ if(saveBtn){saveBtn.disabled=false;saveBtn.textContent='저장';} }
 }
@@ -34194,6 +34195,7 @@ function renderRevUpMissing(){
     + _revMissList.map((it,i)=>`<div class="rev-up-miss-r">
         <div class="rev-up-miss-t"><b>${escAttr(it.name||'(상품명 없음)')}</b><br><span style="font-size:11px;color:var(--tx2);">코드 ${escAttr(it.code||'없음')} · ${[...it.chs].join(', ')} · ${it.count}건</span></div>
         ${it.code&&it.byName&&!SHARED_BD_CODES.has(it.code.toLowerCase())?'<span style="font-size:11px;color:var(--tx2);">이미 쓰는 코드 → 연결하세요</span>':`<button class="btn btn-pr btn-sm" onclick="revUpRegister(${i})">＋ 새 코드 등록</button>`}
+        ${it.code&&findBdByAnyCode(it.code)?'':`<button class="btn btn-sm" onclick="revUpRegisterSet(${i})">🧩 세트제품 등록</button>`}
         ${it.name||!it.byName?`<button class="btn btn-sm" onclick="revUpOpenLink(${i})">🔗 기존 상품에 연결</button>`:''}
         <button class="btn btn-sm" onclick="revUpEditGroup(${i})">✏️ 코드 수정</button>
         <button class="btn btn-sm" onclick="revUpSkipGroup(${i})" style="color:var(--red-600);">🗑 제외</button>
@@ -34327,6 +34329,22 @@ async function revUpRegister(i){
   openBdAdd();
   document.getElementById('bdCode').value=it.code;
   document.getElementById('bdName').value=it.name;
+}
+async function revUpRegisterSet(i){
+  const it=_revMissList[i]; if(!it) return;
+  try{
+    if(!await _revUpStillMissing(it)) return;
+    // 세트 저장은 개입수 목록 전체를 다시 저장하므로, 최신본을 확실히 읽었을 때만 연다
+    const {data,error}=await sb.from('work_calendar').select('data').eq('person','__app__').eq('kind','bd_pack_multiplier').maybeSingle();
+    if(error) throw new Error('개입수 정보를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
+    const d=data && data.data;
+    _bdPackMultiplier=(d && typeof d==='object' && !Array.isArray(d)) ? d : {};
+    _bdPackMultiplierLoaded=true;
+  }catch(e){ alert(e.message); return; }
+  openBdComboAdd();
+  document.getElementById('bdComboCode').value=it.code;
+  document.getElementById('bdComboName').value=it.name;
+  bdComboCodeChanged();
 }
 function revUpOpenLink(i){
   const it=_revMissList[i]; if(!it) return;
