@@ -5230,6 +5230,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
 <!-- ═══ 패밀리 오더 ═══ -->
 <!-- ═══ 위탁 배송건 (CX팀) ═══ -->
 <div class="page" id="page-consign">
+ <iframe id="csFrame" title="위탁 배송건" style="display:none;width:100%;border:0;"></iframe>
  <div class="cs-wrap cs2">
   <div class="cs2-layout">
    <!-- 왼쪽: 위탁업체 목록(유형별 그룹) -->
@@ -10802,7 +10803,7 @@ HOME_PROVIDERS.consign=function(){
   const {ym}=_hmCur(), mon=O.filter(o=>String(o.date||'').startsWith(ym));
   const noSettle=O.filter(o=>!((o.settlement||0)>0));
   const R=_hmKv('consign_returns'), RR=Array.isArray(R)?R:[];
-  let settle=0, margin=0; mon.forEach(o=>{ if((o.settlement||0)>0){ settle+=o.settlement; margin+=_csGrossOf(o,RR,((Array.isArray(V)?V:[]).find(v=>v.id===o.vendorId)||{}).name==='리노우')+_csCustShipOf(V,o.vendorId)-cost(o)-(o.shipping||0)-_csFlexDeductOf(V,o.vendorId,(o.items||[]).map(it=>it.productName)); } });   // 마진은 상계 전 금액 기준(주문 화면과 동일)
+  let settle=0, margin=0; mon.forEach(o=>{ if((o.settlement||0)>0){ settle+=o.settlement; margin+=_csGrossOf(o,RR,((Array.isArray(V)?V:[]).find(v=>v.id===o.vendorId)||{}).name==='리노우')+(o.freeShip?0:_csCustShipOf(V,o.vendorId))-cost(o)-(((Array.isArray(V)?V:[]).find(v=>v.id===o.vendorId)||{}).name==='리노우'?((o.shipping||0)>0?1900:0):(o.shipping||0))-(o.courierFee||0)-_csFlexDeductOf(V,o.vendorId,(o.items||[]).map(it=>it.productName)); } });   // 마진은 상계 전 금액 기준(주문 화면과 동일)
   return {cap:`전체 주문 ${_hmN(O.length)}건 · 정산금액이 비어 있으면 '미입력'으로 집계`, lMax:4, kpis:[
       {l:'정산 미입력',v:noSettle.length,u:'건',tone:noSettle.length?'orange':'green'},
       {l:'이번 달 주문',v:mon.length,u:'건',tone:'blue'},
@@ -13328,7 +13329,7 @@ async function runDailyKvBackupIfNeeded(){
     const kinds = [];
     for(let from=0;;from+=1000){
       const { data, error } = await sb.from('work_calendar').select('kind')
-        .eq('person','__app__').not('kind','like','kv_backup_%').not('kind','like','waybill_r%')
+        .eq('person','__app__').not('kind','like','kv_backup_%').not('kind','like','waybill_r%').not('kind','like','csfile%')
         .order('kind').range(from, from+999);
       if(error || !data){ console.warn('일일 백업 실패(목록 조회)', error?.message); return; }
       data.forEach(r=>kinds.push(r.kind));
@@ -18122,7 +18123,7 @@ function goPage(p){
   if(p!=='quote') vatClose();   // 부가세 계산기는 견적서 메뉴에서만 — 다른 메뉴로 가면 닫음
   if(p==='quote'){ qtInit(); qtLoadSavedCloud(); }
   if(p==='family') initFamilyPage();
-  if(p==='consign') csInit();
+  if(p==='consign') csOpen();
   if(p==='waybill') wbmInit();
   if(p==='accreq') arqInit();
   if(p==='tcb') tcbInit();
@@ -42359,6 +42360,22 @@ function _csMarginTitle(m){
 }
 function _csMarginHtml(m){ return (m.margin==null?'—':_csWon(m.margin)) + (m.flex>0?`<div style="font-size:10.5px;font-weight:400;color:var(--tx2);">플렉시블 −${_csWon(m.flex)}</div>`:''); }
 
+// 위탁 배송건 새 화면(consign.html, 2026-12-29). 아래의 이전 화면 코드는 문제가 생겼을 때 쓰도록 남겨 둔다.
+function consignDb(){ return sb; }
+function csUseOld(on){ window.__csOld=!!on; csOpen(); }
+function csFrameSize(){
+  const f=document.getElementById('csFrame'); if(!f || f.style.display==='none' || !f.offsetParent) return;
+  f.style.height=Math.max(480, window.innerHeight-(f.getBoundingClientRect().top+window.scrollY)-8)+'px';
+}
+function csOpen(){
+  const f=document.getElementById('csFrame'), old=document.querySelector('#page-consign>.cs-wrap'); if(!f||!old) return;
+  if(window.__csOld){ f.style.display='none'; old.style.display=''; csInit(); return; }
+  old.style.display='none'; f.style.display='block';
+  if(!f.getAttribute('src')) f.setAttribute('src','consign.html?v=2026122901');
+  else try{ f.contentWindow.shown(); }catch(e){}
+  requestAnimationFrame(csFrameSize);
+}
+window.addEventListener('resize', csFrameSize);
 function csInit(){
   if(!_csLoaded){ csLoadAll(); }
   else { csRenderVendorChips(); csRenderVHead(); csRenderProducts(); csRenderOrders(); csRenderAnalysis(); csRenderReturns(); }
@@ -42409,6 +42426,7 @@ function _csMigrate(){
 }
 
 function csSwitchTab(tab){
+  if(!window.__csOld){ window.__csTab=tab; try{ document.getElementById('csFrame').contentWindow.csGo(tab); }catch(e){} return; }
   if(!['analysis','orders','products','returns'].includes(tab)) tab='orders';
   _csTab = tab;
   ['analysis','orders','products','returns'].forEach(t=>{
