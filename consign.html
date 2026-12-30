@@ -236,6 +236,10 @@ const flat=t=>String(t||'').replace(/\s/g,'').toLowerCase();
 const digits=t=>String(t||'').replace(/\D/g,'');
 const uid=()=>'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const vatOf=p=>Math.round((+p||0)*1.1);
+/* 수량별 단가: 한 주문에서 같은 상품 수량이 구간(min) 이상이면 그 단가(부가세 포함)를 쓴다 */
+const unitVat=(p,qty)=>{const t=(p&&p.tiers||[]).filter(t=>qty>=t.min).sort((a,b)=>b.min-a.min)[0];return t?t.vat:(p?p.vat:0)};
+const tierQty=(items,pid)=>items.reduce((s,i)=>s+(i.productId===pid?i.qty:0),0);
+const tierText=p=>(p&&p.tiers||[]).map(t=>`${t.min}개↑ ${won(t.vat)}`).join(' · ');
 let TODAY=localDay(), NOW=TODAY.slice(0,7);
 const DUP_DAYS=7, RINO_COST=1900, FLEX_KW='플렉시블', FLEX_DED=3500;
 const stamp=()=>{const d=new Date();return TODAY.slice(5)+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
@@ -695,7 +699,7 @@ pr(){
   const v=vn(cur.v),out=typeOf(v.id)==='out',fs=!out&&custShipOf(v)>0,list=prodsOf(v.id),dups=list.filter(p=>p.code&&list.some(x=>x!==p&&x.code===p.code));
   return head(`${E(v.name)} 상품 <span class="desc">${list.length}개</span>`,'상품명을 누르면 수정·단가 이력·삭제를 할 수 있습니다. 이미 들어온 주문 금액은 바뀌지 않습니다.',btn('＋ 상품 추가',`openProduct('${v.id}','')`,'pri'))
   +(dups.length?`<div class="banner">⚠️<div class="g"><b>상품코드가 겹치는 상품 ${dups.length}개.</b> 코드로 주문을 넣으면 어느 상품인지 고르게 됩니다.</div></div>`:'')
-  +`<div class="card tbl wrap" style="max-width:1040px"><table><thead><tr><th style="width:66px">코드</th><th>상품명</th><th class="r" style="width:80px">${out?'제품원가':'업체 단가'}</th><th class="r opt2" style="width:80px">부가세 포함</th><th class="r" style="width:84px">${out?'납품 도매가':'판매가'}</th><th class="r" style="width:54px">마진율</th>${v.name==='엠코니'?'<th style="width:20%">비고</th>':''}${fs?'<th style="width:60px">무료배송</th>':''}<th style="width:68px">상태</th></tr></thead><tbody>${list.map(p=>{const sell=out?p.salePrice:p.sell;return `<tr onclick="openProduct('${v.id}','${p.id}')"><td>${p.code?`<code>${E(p.code)}</code>`:'-'}</td><td>${E(p.name)}${dups.includes(p)?' <span class="tag t-warn">코드 중복</span>':''}${p.hist&&p.hist.length?` <span class="desc">이력 ${p.hist.length}</span>`:''}</td><td class="r">${won(p.price)}</td><td class="r opt2">${won(p.vat)}</td><td class="r">${sell?won(sell):'-'}</td><td class="r">${sell?((sell-p.vat)/sell*100).toFixed(1)+'%':'-'}</td>${v.name==='엠코니'?`<td>${E(p.memo)}</td>`:''}${fs?`<td onclick="event.stopPropagation()"><input type="checkbox" ${p.freeShip?'checked':''} onchange="setProdFree('${p.id}',this.checked)"></td>`:''}<td onclick="event.stopPropagation()"><select class="pst" onchange="setProdStatus('${p.id}',this.value)">${opts(['판매중','품절','단종'],p.st||'판매중')}</select></td></tr>`}).join('')||'<tr><td colspan="9" class="desc">등록한 상품이 없습니다.</td></tr>'}</tbody></table></div>`;
+  +`<div class="card tbl wrap" style="max-width:1040px"><table><thead><tr><th style="width:66px">코드</th><th>상품명</th><th class="r" style="width:80px">${out?'제품원가':'업체 단가'}</th><th class="r opt2" style="width:80px">부가세 포함</th><th class="r" style="width:84px">${out?'납품 도매가':'판매가'}</th><th class="r" style="width:54px">마진율</th>${v.name==='엠코니'?'<th style="width:20%">비고</th>':''}${fs?'<th style="width:60px">무료배송</th>':''}<th style="width:68px">상태</th></tr></thead><tbody>${list.map(p=>{const sell=out?p.salePrice:p.sell;return `<tr onclick="openProduct('${v.id}','${p.id}')"><td>${p.code?`<code>${E(p.code)}</code>`:'-'}</td><td>${E(p.name)}${dups.includes(p)?' <span class="tag t-warn">코드 중복</span>':''}${p.hist&&p.hist.length?` <span class="desc">이력 ${p.hist.length}</span>`:''}${tierText(p)?`<div class="desc">${tierText(p)}</div>`:''}</td><td class="r">${won(p.price)}</td><td class="r opt2">${won(p.vat)}</td><td class="r">${sell?won(sell):'-'}</td><td class="r">${sell?((sell-p.vat)/sell*100).toFixed(1)+'%':'-'}</td>${v.name==='엠코니'?`<td>${E(p.memo)}</td>`:''}${fs?`<td onclick="event.stopPropagation()"><input type="checkbox" ${p.freeShip?'checked':''} onchange="setProdFree('${p.id}',this.checked)"></td>`:''}<td onclick="event.stopPropagation()"><select class="pst" onchange="setProdStatus('${p.id}',this.value)">${opts(['판매중','품절','단종'],p.st||'판매중')}</select></td></tr>`}).join('')||'<tr><td colspan="9" class="desc">등록한 상품이 없습니다.</td></tr>'}</tbody></table></div>`;
 },
 info(){
   const v=vn(cur.v),files=S.files.filter(f=>f.v===v.id);
@@ -769,7 +773,7 @@ function openForm(vid,id){
 function formOrder(){
   const out=typeOf(FM.vid)==='out',rino=vn(FM.vid).name==='리노우';
   const auto=out?sum(FM.items,i=>(i.supplyUnit||0)*i.qty)+(rino?num(FM.ship):0):sum(FM.items,i=>(S.products.find(p=>p.id===i.productId)?.sell||0)*i.qty);
-  const items=FM.items.map(i=>{const p=S.products.find(x=>x.id===i.productId),{q0,...r}=i;return{...r,vatTotal:q0===i.qty?i.vatTotal:i.vatUnit*i.qty,saleAmt:(p&&p.sell||0)*i.qty}});
+  const items=FM.items.map(i=>{const p=S.products.find(x=>x.id===i.productId),{q0,...r}=i;const vu=q0!==i.qty&&p&&p.tiers&&p.tiers.length?unitVat(p,tierQty(FM.items,i.productId)):i.vatUnit;return{...r,vatUnit:vu,vatTotal:q0===i.qty?i.vatTotal:vu*i.qty,saleAmt:(p&&p.sell||0)*i.qty}});
   const free=FM.freeTouched?FM.free:!!items.length&&items.every(i=>S.products.find(p=>p.id===i.productId)?.freeShip);
   return {id:FM.id,vendorId:FM.vid,date:FM.date,customer:FM.customer.trim(),phone:FM.phone.trim(),addr:FM.addr.trim(),req:FM.req.trim(),channel:FM.ch,items,vatTotal:sum(items,i=>i.vatTotal),settlement:FM.touched?num(FM.settlement):auto,shipping:num(FM.ship),freeShip:free,auto};
 }
@@ -794,10 +798,11 @@ function suggest(){
 function addItem(pid){const p=S.products.find(x=>x.id===pid),has=FM.items.find(i=>i.productId===pid);
   if(has)has.qty++;else FM.items.push({productId:p.id,productName:p.name,productCode:p.code||'',vatUnit:p.vat,qty:1,vatTotal:p.vat,supplyUnit:p.salePrice||0});
   FM.q='';$('#fq').value='';$('#sg').innerHTML='';drawItems()}
-function drawItems(){$('#fi').innerHTML=FM.items.map((i,n)=>`<div class="row"><div class="g">${E(i.productName)}<div class="desc">원가 ${won(i.vatUnit)}</div></div><input type="number" min="1" class="fee" style="width:70px" value="${i.qty}" oninput="FM.items[${n}].qty=Math.max(1,num(this.value)||1);calcForm()">${btn('빼기',`FM.items.splice(${n},1);drawItems()`)}</div>`).join('')||'<div class="desc">상품을 찾아 담아 주세요.</div>';calcForm()}
+function drawItems(){$('#fi').innerHTML=FM.items.map((i,n)=>`<div class="row"><div class="g">${E(i.productName)}<div class="desc" id="fu${n}"></div></div><input type="number" min="1" class="fee" style="width:70px" value="${i.qty}" oninput="FM.items[${n}].qty=Math.max(1,num(this.value)||1);calcForm()">${btn('빼기',`FM.items.splice(${n},1);drawItems()`)}</div>`).join('')||'<div class="desc">상품을 찾아 담아 주세요.</div>';calcForm()}
 function calcForm(){
   const o=formOrder(),m=calcOrder(o,vn(o.vendorId),S.returns,S.products),isIn=typeOf(FM.vid)==='in';
   if(!FM.touched)$('#fs').value=o.settlement||'';
+  o.items.forEach((i,n)=>{const e=$('#fu'+n),t=tierText(S.products.find(p=>p.id===i.productId));if(e)e.textContent=`원가 ${won(i.vatUnit)}${t?` (수량별: ${t})`:''}`});
   if($('#ff'))$('#ff').checked=o.freeShip;
   $('#fm').innerHTML=`<div><span>원가 합계</span><b>${won(o.vatTotal)}</b></div><div><span>정산금액</span><b>${won(o.settlement)}</b></div><div><span>마진</span><b>${m.margin==null?'-':won(m.margin)}</b></div>`;
   const dup=o.items.length&&o.customer?dupOf(o):null,soldout=o.items.filter(i=>S.products.find(p=>p.id===i.productId)?.st==='품절');
@@ -849,6 +854,7 @@ function upGroups(){
     if(UP.ch[o.key])o.ch=UP.ch[o.key];
     const v=vn(o.vid),out=typeOf(o.vid)==='out';
     const items=o.lines.filter(l=>l.p).map(l=>({productId:l.p.id,productName:l.p.name,productCode:l.p.code||'',vatUnit:l.p.vat,qty:l.qty,vatTotal:l.p.vat*l.qty,supplyUnit:l.p.salePrice||0,saleAmt:(l.p.sell||0)*l.qty}));
+    items.forEach(i=>{const p=S.products.find(x=>x.id===i.productId);if(p&&p.tiers&&p.tiers.length){i.vatUnit=unitVat(p,tierQty(items,i.productId));i.vatTotal=i.vatUnit*i.qty}});
     const freeShip=!!items.length&&items.every(i=>S.products.find(p=>p.id===i.productId)?.freeShip);
     const shipping=o.ship!=null?o.ship:shipFeeOf(v);
     const settlement=out?sum(items,i=>i.supplyUnit*i.qty)+(v.name==='리노우'?shipping:0):(o.pay||sum(o.lines.filter(l=>l.p),l=>(l.p.sell||0)*l.qty));
@@ -967,6 +973,7 @@ function openProduct(vid,pid){
   <label>${out?'제품원가':'업체 단가'}</label><div style="display:flex;gap:8px;align-items:center"><input id="pp" type="number" style="flex:1" value="${E((inc?p.vat:p.price)??'')}" oninput="vatPreview()"><label class="chk"><input type="checkbox" id="pi" ${inc?'checked':''} onchange="vatPreview()">부가세 포함</label></div>
   <label></label><div class="desc" id="pv"></div>
   ${out?f('ps','납품 도매가',p.salePrice,'number'):f('ps','판매가',p.sell,'number')}${v.name==='엠코니'?f('pm','비고',p.memo):''}
+  ${out?'':[0,1].map(k=>{const t=(p.tiers||[])[k]||{};return `<label>${k?'':'수량별 단가'}</label><div style="display:flex;gap:6px;align-items:center"><input id="tm${k}" type="number" min="2" style="width:70px;flex:none" value="${E(t.min??'')}"><span>개 이상</span><input id="tp${k}" type="number" min="0" style="flex:1;min-width:0" value="${E(t.price??'')}" placeholder="단가(부가세 별도)"></div>`}).join('')}
   ${!out&&custShipOf(v)>0?`<label>배송</label><label class="chk"><input type="checkbox" id="pf" ${p.freeShip?'checked':''}>무료배송으로 판매하는 상품</label>`:''}</div>
   ${pid?`<h3 style="font-size:13px;margin-top:12px">단가 변경 이력</h3>${(p.hist||[]).map(h=>`<div class="row"><span class="d">${h.at}</span><div class="g">${E(h.t)}</div></div>`).join('')||'<div class="desc">아직 바뀐 적이 없습니다.</div>'}`:''}`,
   (pid?btn('🗑 삭제',`delProduct('${pid}')`):'')+btn('취소','closeM()')+btn('저장',`saveProduct('${vid}','${pid}')`,'pri'));
@@ -978,8 +985,10 @@ function vatPreview(){const x=prices();$('#pv').innerHTML=`등록: 부가세 포
 async function saveProduct(vid,pid){
   const val=id=>($('#'+id)?.value||'').trim(),out=typeOf(vid)==='out',name=val('pn'),{inc,price,vat}=prices(),sell=num(val('ps'));
   if(!name||!price)return void($('#pn').focus());
-  const data={vendorId:vid,vendor:vn(vid).name,name,code:val('pc'),cat:val('pg'),price,vat,vatIncluded:inc};if(out)data.salePrice=sell;else{data.sell=sell;if(!pid)data.salePrice=0}if($('#pm'))data.memo=val('pm');if($('#pf'))data.freeShip=$('#pf').checked;
-  if(await commit(s=>{if(pid){const p=s.products.find(x=>x.id===pid);if(!p)return false;const ch=[p.vat!==vat?`${out?'원가':'단가'}(부가세 포함) ${won(p.vat)} → ${won(vat)}`:'',(out?p.salePrice:p.sell)!==sell?`${out?'도매가':'판매가'} ${won(out?p.salePrice:p.sell)} → ${won(sell)}`:''].filter(Boolean).join(' / ');if(ch){(p.hist=p.hist||[]).unshift({at:TODAY.slice(5),t:ch});addLog(s,vid,`단가 변경 ${name}: ${ch}`)}else addLog(s,vid,`상품 수정: ${name}`);Object.assign(p,data)}else{s.products.push({id:uid(),...data});addLog(s,vid,`상품 추가: ${name}`)}}))closeM();
+  const data={vendorId:vid,vendor:vn(vid).name,name,code:val('pc'),cat:val('pg'),price,vat,vatIncluded:inc};if(out)data.salePrice=sell;else{data.sell=sell;if(!pid)data.salePrice=0}if($('#tm0')){const rows=[0,1].map(k=>({min:num(val('tm'+k)),price:num(val('tp'+k))}));
+    const bad=rows.findIndex(t=>(t.min||t.price)&&!(t.min>1&&t.price>0));if(bad>=0)return void($('#tm'+bad).focus());
+    data.tiers=rows.filter(t=>t.min).map(t=>({...t,vat:vatOf(t.price)})).sort((a,b)=>a.min-b.min)}if($('#pm'))data.memo=val('pm');if($('#pf'))data.freeShip=$('#pf').checked;
+  if(await commit(s=>{if(pid){const p=s.products.find(x=>x.id===pid);if(!p)return false;const ch=[p.vat!==vat?`${out?'원가':'단가'}(부가세 포함) ${won(p.vat)} → ${won(vat)}`:'',(out?p.salePrice:p.sell)!==sell?`${out?'도매가':'판매가'} ${won(out?p.salePrice:p.sell)} → ${won(sell)}`:'',data.tiers&&tierText(p)!==tierText(data)?`수량별 단가 ${tierText(p)||'없음'} → ${tierText(data)||'없음'}`:''].filter(Boolean).join(' / ');if(ch){(p.hist=p.hist||[]).unshift({at:TODAY.slice(5),t:ch});addLog(s,vid,`단가 변경 ${name}: ${ch}`)}else addLog(s,vid,`상품 수정: ${name}`);Object.assign(p,data)}else{s.products.push({id:uid(),...data});addLog(s,vid,`상품 추가: ${name}`)}}))closeM();
 }
 function setProdFree(pid,on){commit(s=>{const p=s.products.find(x=>x.id===pid);p.freeShip=on;addLog(s,p.vendorId,`${p.name}: ${on?'무료배송':'유료배송'}으로 변경`)})}
 function delProduct(pid){const p=S.products.find(x=>x.id===pid);closeM();guard(`상품 삭제: ${p.name} (이미 들어온 주문은 남습니다)`,()=>commit(s=>{s.products=s.products.filter(x=>x.id!==pid);addLog(s,p.vendorId,`상품 삭제: ${p.name}`)}))}
