@@ -18088,7 +18088,7 @@ function goPage(p){
   // 쿠팡광고: 처음 열 때만 iframe 로드(지연 로딩)
   if(p==='coupangad'){ const f=document.getElementById('coupangAdFrame'); if(f && !f.getAttribute('src')){ f.addEventListener('load', ()=>_taskWireIframeF9(f)); f.setAttribute('src','coupang-ad-dashboard.html?v=20261224a'); } }
   // 수수료 계산기: 처음 열 때만 iframe 로드(지연 로딩)
-  if(p==='feecalc'){ const f=document.getElementById('feecalcFrame'); if(f && !f.getAttribute('src')){ f.addEventListener('load', ()=>_taskWireIframeF9(f)); f.setAttribute('src','fee-calc.html?v=2026123002'); } }
+  if(p==='feecalc'){ const f=document.getElementById('feecalcFrame'); if(f && !f.getAttribute('src')){ f.addEventListener('load', ()=>_taskWireIframeF9(f)); f.setAttribute('src','fee-calc.html?v=2026123003'); } }
   // 품절관리: 처음 열 때만 iframe 로드(지연 로딩)
   if(p==='soldout'){ const f=document.getElementById('soldoutFrame'); if(f && !f.getAttribute('src')){ f.addEventListener('load', ()=>_taskWireIframeF9(f)); f.setAttribute('src','soldout-mgmt.html?v=20261028c'); } }
   if(p==='cpsales') cpstInit();
@@ -42392,24 +42392,31 @@ function _csMarginHtml(m){ return (m.margin==null?'—':_csWon(m.margin)) + (m.f
 //  · 저장·수정·삭제 없음. 행 수가 서버와 다르면 결과를 쓰지 않고 오류로 알린다.
 //  · 매입가=현재 백데이터 단가(없으면 마지막 판매 때 단가), 배송비=택배비 설정(없으면 기본 규칙) — 매출 업로드와 같은 규칙
 let _fcCache=null, _fcShipMap={};
+// 서버 제한시간(8초)에 걸리지 않게 id 구간(1000개씩)으로 최신부터 읽고, 서버 행 수만큼 모이면 멈춘다. 일시 실패는 재시도.
+async function _fcTry(q){
+  for(let i=0;i<4;i++){ const r=await q(); if(!r.error) return r; console.warn('수수료 계산기 읽기 재시도',r.error.message); await new Promise(z=>setTimeout(z,400*(i+1))); }
+  throw new Error('매출 데이터를 읽지 못했습니다.');
+}
 async function _fcRows(cut){
-  const COLS='id,year,sale_date,channel,item_no,item_type,item_code,model_name,order_qty,sale_price,settlement,unit_cost', PAGE=1000;
+  const COLS='id,year,sale_date,channel,item_no,item_type,item_code,model_name,order_qty,sale_price,settlement,unit_cost', SPAN=1000;
   const y0=+cut.slice(0,4), y1=new Date().getFullYear(), all=[];
   for(let y=y0;y<=y1;y++){
     const base=(cols,opt)=>{ let q=sb.from('revenue').select(cols,opt).eq('year',y); return y===y0?q.gte('sale_date',cut.slice(5)):q; };
+    const edge=asc=>_fcTry(()=>sb.from('revenue').select('id').eq('year',y).order('id',{ascending:asc}).limit(1));
     let got=null;
     for(let round=0;round<2&&!got;round++){
-      const {count,error}=await base('id',{count:'exact',head:true});
-      if(error||count==null) throw new Error('매출 데이터를 읽지 못했습니다.');
-      const pages=Math.ceil(count/PAGE), parts=new Array(pages); let next=0;
-      await Promise.all(Array.from({length:5},async()=>{
-        while(next<pages){ const i=next++;
-          const {data,error:e}=await base(COLS).order('id',{ascending:true}).range(i*PAGE,i*PAGE+PAGE-1);
-          if(e) throw new Error('매출 데이터를 읽지 못했습니다.');
-          parts[i]=data||[]; }
-      }));
-      const m=new Map(); parts.forEach(p=>p.forEach(r=>m.set(r.id,r)));
-      if(m.size===count) got=[...m.values()];
+      const [{count},lo,hi]=await Promise.all([_fcTry(()=>base('id',{count:'exact',head:true})),edge(true),edge(false)]);
+      if(count==null) throw new Error('매출 데이터를 읽지 못했습니다.');
+      const m=new Map();
+      if(count&&lo.data.length&&hi.data.length){
+        const min=lo.data[0].id; let top=hi.data[0].id;
+        await Promise.all(Array.from({length:5},async()=>{
+          while(top>=min&&m.size<count){ const e=top; top-=SPAN;
+            const {data}=await _fcTry(()=>base(COLS).gt('id',e-SPAN).lte('id',e));
+            data.forEach(r=>m.set(r.id,r)); }
+        }));
+      }
+      if(m.size===count) got=[...m.values()].sort((p,q)=>p.id-q.id);
     }
     if(!got) throw new Error('매출 데이터가 바뀌는 중입니다. 잠시 뒤 다시 시도해 주세요.');
     all.push(...got);
