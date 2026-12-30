@@ -234,27 +234,32 @@ async function excel(btn){
     const d=new Date(),p2=n=>String(n).padStart(2,'0'),day=d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
     span(0,0,L-1,'수수료 · 마진 보고서',{font:{sz:18,bold:true,color:{rgb:'1F3A5F'}}});hs[0]=34;
     span(1,0,L-1,`작성일 ${day}   |   예상 수수료 ${rates.length===1?rates[0]+'%':'상품별 적용'}   |   주문 수량 ${N(qty)}개 기준   |   판매 데이터 ${D.cut} ~ ${D.last}${srt?`   |   ${SORT[srt].t}`:''}`,{font:{color:{rgb:'6B7078'}},bd:{bottom:mid}});hs[1]=22;hs[2]=10;
+    // 값이 잘리지 않게: 가장 긴 값에 맞춰 칸 폭을 정하고, 긴 글은 줄바꿈한 만큼 행을 높인다(글자 폭은 한글 2·영문 1)
+    const hw=t=>[...String(t)].reduce((q,x)=>q+(x.charCodeAt(0)>255?2:1),0),lines=(t,w)=>{let n=1,u=0;String(t).split(/(?<=\s)/).forEach(x=>{const k=hw(x);if(u&&u+k>w){n++;u=0}n+=Math.ceil(k/w)-1;u=k>w?k%w||w:u+k});return n};
+    const wide=(f,lo,hi=99)=>Math.min(hi,Math.max(lo,ms.reduce((q,x)=>Math.max(q,hw(f(x))),0)+3)),nw=v=>v==null?'-':N(v);
+    const cw=[wide(()=>gs.length,5),wide(x=>x.a.name,36,44),wide(x=>x.a.type,12,18),wide(x=>x.a.ch,13,20),wide(x=>x.a.no,16,24),wide(x=>nw(x.m.total),11),wide(x=>x.m.rate+'.00%',9),wide(x=>nw(x.m.f),10),wide(x=>nw(x.m.cost),11),wide(x=>nw(x.m.ship),9),wide(x=>nw(x.m.margin)+' ',11),wide(x=>pct(x.m.mr)+'.0',9)];
     // 요약 5칸
     const box=[[0,1,'선택 제품 / 상품번호',`${N(new Set(items.map(a=>a.name)).size)}개 / ${N(new Set(items.map(a=>a.ch+'|'+a.no)).size)}개`,'','1F2328'],[2,3,'평균 마진율',avg==null?'-':avg,P,'1F2328'],[4,6,'가장 높은 마진율',best?best.m.mr/100:'-',P,best&&best.m.mr<0?'C62828':'157F3C'],[7,9,'가장 낮은 마진율',low?low.m.mr/100:'-',P,low&&low.m.mr<0?'C62828':'1F2328'],[10,11,'손해 나는 상품',loss,'#,##0"건"',loss?'C62828':'1F2328']];
     const sub=['',"마진 ÷ (판매가 − 수수료)",best?won(best.m.margin)+' · '+best.a.ch+' '+best.a.no:'',low?won(low.m.margin)+' · '+low.a.ch+' '+low.a.no:'',`마진을 계산한 ${N(ok.length)}건 중`];
     box.forEach(([a,b,l,v,z,c],i)=>{const e=(r,x)=>({top:r===3?thin:undefined,bottom:r===5?thin:undefined,left:x===a?thin:undefined,right:x===b?thin:undefined});
-      [[3,l,{sz:9,color:{rgb:'6B7078'}}],[4,v,{sz:14,bold:true,color:{rgb:c}}],[5,sub[i],{sz:8,color:{rgb:'8A919C'}}]].forEach(([r,val2,font])=>{for(let x=a;x<=b;x++)put(r,x,x===a?val2:'',{font,fill:'F5F8FC',al:{horizontal:'center'},bd:e(r,x)},r===4&&typeof val2==='number'?z:undefined);mg.push({s:{r,c:a},e:{r,c:b}})})});
-    hs[3]=20;hs[4]=27;hs[5]=18;hs[6]=10;
+      [[3,l,{sz:9,color:{rgb:'6B7078'}}],[4,v,{sz:14,bold:true,color:{rgb:c}}],[5,sub[i],{sz:8,color:{rgb:'8A919C'}}]].forEach(([r,val2,font])=>{for(let x=a;x<=b;x++)put(r,x,x===a?val2:'',{font,fill:'F5F8FC',al:{horizontal:'center',wrapText:r===5},bd:e(r,x)},r===4&&typeof val2==='number'?z:undefined);mg.push({s:{r,c:a},e:{r,c:b}})})});
+    hs[3]=20;hs[4]=27;hs[5]=6+12*Math.max(...box.map(([a,b],i)=>lines(sub[i],cw.slice(a,b+1).reduce((q,x)=>q+x,0))));hs[6]=10;
     ['No','제품','구분','판매처','상품번호','판매가','수수료율','수수료','매입가','배송비','마진','마진율'].forEach((h,c)=>put(7,c,h,{font:{bold:true,color:{rgb:'FFFFFF'}},fill:'1F3A5F',al:c>4?{horizontal:'right',indent:1}:{horizontal:'center'}}));hs[7]=25;
     let r=8;
     gs.forEach((g,gi)=>{const r0=r,n=g.rows.length;
       g.rows.forEach((a,i)=>{const m=calc(a),s=sim[a.k]||{},fill=gi%2?'F8FAFC':undefined,bd={bottom:i===n-1&&!srt?{style:'thin',color:{rgb:'AEB8C4'}}:thin},E1=v=>v?{color:{rgb:'2563EB'}}:{};
         const c=(x,v,o={},z)=>put(r,x,v,{fill,bd,...o},z),R={horizontal:'right',indent:1},K={horizontal:'center'};
-        c(0,i?'':gi+1,{al:K});c(1,i?'':a.name,{al:{wrapText:true},font:{bold:true}});c(2,i?'':a.type,{al:{...K,wrapText:true}});c(3,a.ch,{al:K});c(4,a.no,{al:K});
+        c(0,i?'':gi+1,{al:K});c(1,i?'':a.name,{al:{wrapText:true},font:{bold:true}});c(2,i?'':a.type,{al:{...K,wrapText:true}});c(3,a.ch,{al:{...K,wrapText:true}});c(4,a.no,{al:{...K,wrapText:true}});
         c(5,m.total,{al:R,font:E1(s.price!=null)},W);c(6,m.rate/100,{al:R,font:E1(own[a.k]!=null)},'0.0#%');c(7,m.f,{al:R},W);c(8,m.known?m.cost:'없음',{al:R,font:E1(s.cost!=null)},m.known?W:undefined);c(9,m.ship,{al:R,font:E1(s.ship!=null)},W);
         const mc={bold:true,color:{rgb:m.margin==null?'8A919C':m.margin<0?'C62828':'157F3C'}};c(10,m.margin==null?'-':m.margin,{al:R,font:mc},m.margin==null?undefined:W);c(11,m.mr==null?'-':m.mr/100,{al:R,font:mc},m.mr==null?undefined:P);
-        const w=[...a.name].reduce((q,x)=>q+(x.charCodeAt(0)>255?2:1),0);hs[r]=Math.max(21,Math.ceil((Math.ceil(w/38)*15+6)/n));r++});
+        hs[r]=Math.max(21,6+15*Math.max(lines(a.ch,cw[3]-2),lines(a.no,cw[4]-2)));r++});
+      const need=6+15*Math.max(lines(g.name,cw[1]-4),lines(g.type,cw[2]-2)),has=hs.slice(r0,r).reduce((q,x)=>q+x,0);if(need>has)for(let y=r0;y<r;y++)hs[y]+=Math.ceil((need-has)/n);
       if(n>1)[0,1,2].forEach(c=>mg.push({s:{r:r0,c},e:{r:r-1,c}}));
     });
     const notes=['수수료 = 판매가 × 수수료율   |   마진 = 판매가 − 수수료 − 매입가 − 배송비   |   광고비는 포함하지 않았습니다.','판매가는 가장 최근 판매일에 제일 많이 팔린 가격입니다.'+(items.some(a=>sim[a.k]||own[a.k]!=null)?'   |   파란 글씨는 직접 바꿔 계산한 값입니다.':'')];
     hs[r]=8;notes.forEach((x,i)=>{span(r+1+i,0,L-1,x,{font:{sz:9,color:{rgb:'6B7078'}}});hs[r+1+i]=17});
     const last=r+notes.length+1;
-    ws['!ref']='A1:L'+last;ws['!merges']=mg;ws['!cols']=[5,36,12,13,16,11,9,10,11,9,11,9].map(w=>({wch:w}));ws['!rows']=Array.from({length:last},(_,i)=>({hpt:hs[i]||18}));ws['!margins']={left:.4,right:.4,top:.5,bottom:.5,header:.2,footer:.2};
+    ws['!ref']='A1:L'+last;ws['!merges']=mg;ws['!cols']=cw.map(w=>({wch:w}));ws['!rows']=Array.from({length:last},(_,i)=>({hpt:hs[i]||18}));ws['!margins']={left:.4,right:.4,top:.5,bottom:.5,header:.2,footer:.2};
     const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,'수수료·마진');
     wb.Workbook={Names:[{Name:'_xlnm.Print_Titles',Sheet:0,Ref:"'수수료·마진'!$8:$8"}]};
     // 눈금선 숨김 · 머리글 고정 · A4 가로 한 장 폭
