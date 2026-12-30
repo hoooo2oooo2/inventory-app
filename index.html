@@ -5590,6 +5590,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
         </div>
         <input class="cs-search" id="pbSearch" placeholder="수취인·연락처·상품명·코드 검색" autocomplete="off" oninput="pbSearchChanged()"/>
         <button class="cs-mini-btn" onclick="pbReload()">🔄 새로고침</button>
+        <button class="cs-add-btn" id="pbDownloadBtn" style="background:#0F766E;color:#fff;" onclick="pbDownloadExcel()" title="지금 보고 있는 월·날짜·검색 조건 그대로 엑셀로 받기">📥 엑셀 다운로드</button>
         <button class="cs-add-btn" id="pbUploadBtn" onclick="pbOpenUpload()">📤 엑셀 업로드</button>
         <button class="cs-add-btn" id="pbAddBtn" style="background:var(--emerald-600);" onclick="pbOpenModal()">＋ 수기 입력</button>
       </div>
@@ -45950,6 +45951,59 @@ function _pbRowHtml(r, canEdit, isTop){
     ${ell(r.note)}
     <td>${canEdit?`<button class="piv-act piv-del" onclick="event.stopPropagation();pbDelete('${jsAttr(r.id)}')">삭제</button>`:''}</td>
   </tr>`;
+}
+
+// ───────────────── 엑셀 다운로드 (읽기 전용) ─────────────────
+//  화면과 같은 조건(월·날짜·검색)으로 '거래건' + '미입금건 관리' 두 시트. 받기 직전에 새로 조회하고, 조회가 실패하면 파일을 만들지 않는다.
+let _pbDlBusy = false;
+function _pbSheet(X, rows){
+  const cols = [];
+  PB_COLS.forEach(c=>{
+    cols.push({ k:c.k, h:c.k==='blank' ? '비고' : c.h });   // '비고'는 업로드 헤더와 같은 이름
+    if(c.k==='paid') cols.push({ k:'dueDate', h:'입금예정일' });
+  });
+  const val = (r,k)=>{
+    const v = k==='invoice' ? _pbNormInvoice(r.invoice) : r[k];
+    if(v==null || v==='') return '';
+    if((k==='qty' || k==='amount') && /^-?\d+(\.\d+)?$/.test(String(v).replace(/,/g,''))) return Number(String(v).replace(/,/g,''));
+    return String(v);
+  };
+  const ws = X.utils.aoa_to_sheet([cols.map(c=>c.h)].concat(rows.map(r=>cols.map(c=>val(r,c.k)))));
+  const W = { category:9, staff:9, date:11, recipient:18, phone1:15, phone2:15, zip:9, addr:44, product:44, qty:6, shipMethod:10, freight:9, shipMemo:24, blank:16, code:15, amount:12, paid:10, dueDate:12, invoice:15, note:30 };
+  ws['!cols'] = cols.map(c=>({ wch:W[c.k]||12 }));
+  cols.forEach((c,ci)=>{
+    for(let ri=0; ri<=rows.length; ri++){
+      const cell = ws[X.utils.encode_cell({r:ri,c:ci})]; if(!cell) continue;
+      if(ri && c.k==='amount' && cell.t==='n') cell.z = '#,##0';
+      if(!ri) cell.s = { font:{bold:true}, fill:{patternType:'solid',fgColor:{rgb:'DDEBF7'}}, alignment:{horizontal:'center'} };
+    }
+  });
+  return ws;
+}
+async function pbDownloadExcel(){
+  if(_pbDlBusy) return;
+  const X = window.XLSXStyle || window.XLSX;
+  if(!X){ toast('엑셀 기능을 불러오는 중입니다. 잠시 후 다시 눌러주세요.'); return; }
+  const ym = document.getElementById('pbMonth').value || _pivToday().slice(0,7);
+  const day = document.getElementById('pbDayFilter')?.value || '';
+  const q = (document.getElementById('pbSearch')?.value||'').trim().toLowerCase();
+  _pbDlBusy = true;
+  try{
+    const [u, m] = await Promise.all([_pbFetchUnpaid(), _pbFetchMonth(ym)]);
+    if(u===null || m===null){ toast('전화구매건을 불러오지 못해 다운로드하지 않았습니다. 잠시 후 다시 시도해주세요.'); return; }
+    const byId = new Map(); u.concat(m).forEach(r=>byId.set(r.id,r));
+    const top = [...byId.values()].filter(r=>_pbIsPending(r) && _pbMatch(r,q)).sort(_pbSort);
+    const deals = m.filter(r=>!_pbIsPending(r) && _pbMatch(r,q) && (!day || r.date===day)).sort(_pbSort);
+    if(!top.length && !deals.length){ toast('다운로드할 건이 없습니다.'); return; }
+    const wb = X.utils.book_new();
+    X.utils.book_append_sheet(wb, _pbSheet(X, deals), '거래건');
+    X.utils.book_append_sheet(wb, _pbSheet(X, top), '미입금건 관리');
+    X.writeFile(wb, `전화구매건_${day||ym}${q?'_검색결과':''}.xlsx`);
+    toast(`엑셀 다운로드: 거래건 ${deals.length}건 · 미입금건 ${top.length}건`);
+  }catch(e){
+    console.warn('pb 엑셀 다운로드 실패', e);
+    toast('엑셀 파일을 만들지 못했습니다. 잠시 후 다시 시도해주세요.');
+  }finally{ _pbDlBusy = false; }
 }
 
 // ───────────────── 엑셀 업로드 ─────────────────
