@@ -22,7 +22,7 @@ aside{background:var(--side);border-right:1px solid var(--line);padding:14px 10p
 .nav{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;text-align:left;padding:6px 8px;border-radius:6px}
 .nav:hover{background:var(--hover)}.nav.on{background:var(--sel);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .nav small{margin-left:auto;color:var(--tx2);font-weight:400}
-main{padding:18px 22px 40px;min-width:0}
+main{padding:18px 22px 90px;min-width:0;max-width:1240px}
 .top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:12px}
 h1{font-size:20px}.desc{color:var(--tx2);font-size:13px}
 .btn{border:1px solid var(--line);background:var(--card);border-radius:7px;padding:6px 12px;font-size:13px;white-space:nowrap}
@@ -62,7 +62,7 @@ input.sf.own{border-color:#2563eb;background:var(--out-bg);font-weight:700}
 .kv{display:grid;grid-template-columns:120px minmax(0,1fr);font-size:13px}.kv dt,.kv dd{padding:6px 0;border-bottom:1px solid var(--line)}.kv dt{color:var(--tx2)}
 .lnk{border:0;background:none;color:var(--out);text-decoration:underline;font-size:12px}
 .foot{display:flex;justify-content:flex-end;gap:6px;margin-top:14px}
-@media(max-width:1000px){.app{grid-template-columns:150px minmax(0,1fr)}main{padding:14px 12px 30px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.c-ship,.c-cost{display:none}}
+@media(max-width:1000px){.app{grid-template-columns:150px minmax(0,1fr)}main{padding:14px 12px 90px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.c-ship,.c-cost{display:none}}
 </style>
 </head>
 <body>
@@ -97,7 +97,7 @@ function calc(a){
   const known=s.cost!=null||a.cost>0, margin=f==null||!known?null:Math.round(total-f-cost-ship), net=f==null?0:total-f;
   return {price,total,cost,ship,rate,f,known,margin,mr:margin!=null&&net>0?margin/net*100:null,even:known&&total>0?(total-cost-ship)/total*100:null};
 }
-const pct=v=>v==null?'—':v.toFixed(1)+'%', cls=v=>v==null?'mu':v<0?'neg':'pos';
+const pct=v=>v==null?'—':v.toFixed(Math.abs(v)<100?1:0)+'%', cls=v=>v==null?'mu':v<0?'neg':'pos';
 
 function filter(){
   const ts=$('#q').value.trim().split(/\s+/).map(flat).filter(Boolean);
@@ -118,7 +118,7 @@ function draw(){
   view=[];const show=[];
   for(const x of groups){if(view.length>=limit)break;show.push(x);view.push(...x.rows)}
   if(!rows.length){$('#stats').innerHTML='';$('#list').innerHTML=`<div class="empty"><b>${D.items.length?'찾는 상품이 없습니다':'판매 내역이 없습니다'}</b>최근 ${days}일 안에 팔린 상품만 나옵니다. 왼쪽에서 판매 기간을 늘리거나 판매처를 전체로 바꿔 보세요.</div>`;return}
-  $('#list').innerHTML=`<table><thead><tr><th>제품</th><th style="width:88px">판매처</th><th style="width:124px">상품번호</th><th class="r" style="width:86px">판매가</th><th style="width:74px" class="r">수수료율</th><th class="r" style="width:80px">수수료</th><th class="r c-cost" style="width:80px">매입가</th><th class="r c-ship" style="width:68px">배송비</th><th class="r" style="width:88px">마진</th><th class="r" style="width:66px">마진율</th></tr></thead>`+
+  $('#list').innerHTML=`<table><thead><tr><th>제품</th><th style="width:88px">판매처</th><th style="width:124px">상품번호</th><th class="r" style="width:86px">판매가</th><th style="width:74px" class="r">수수료율</th><th class="r" style="width:80px">수수료</th><th class="r c-cost" style="width:80px">매입가</th><th class="r c-ship" style="width:68px">배송비</th><th class="r" style="width:88px">마진</th><th class="r" style="width:72px">마진율</th></tr></thead>`+
     show.map(x=>`<tbody>`+x.rows.map((a,i)=>`<tr class="it" data-k="${E(a.k)}">${i?'':`<td class="nm" rowspan="${x.rows.length}"><b>${E(x.name)}</b><div>${E(x.type)}${x.rows.length>1?` · 상품번호 ${x.rows.length}개`:''}</div></td>`}<td title="${E(a.ch)}">${E(a.ch)}</td><td class="no" title="${E(a.no+(a.nick?' · '+a.nick:''))}">${E(a.no)}${a.nick?`<small>${E(a.nick)}</small>`:''}</td><td class="r" data-c="p"></td><td><input class="sf" inputmode="decimal" aria-label="이 상품번호의 수수료율(%)" title="이 줄만 다른 수수료율로 계산"></td><td class="r" data-c="f"></td><td class="r c-cost" data-c="c"></td><td class="r c-ship" data-c="s"></td><td class="r" data-c="m"></td><td class="r" data-c="r"></td></tr>`).join('')+`</tbody>`).join('')+
     `</table>`+(view.length<rows.length?`<div class="more"><button class="btn" id="more">더 보기 (${N(view.length)} / ${N(rows.length)})</button></div>`:'');
   nums(rows);
