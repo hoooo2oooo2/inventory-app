@@ -11784,7 +11784,7 @@ const WC_FIXED_KIND='wc_admin_fixed', WC_NOTES_KIND='wc_admin_notes', WC_REPORTS
 const WC_LUNCH_STAFF=[];   // applyOrgConfig 가 채움
 const WC_HOLIDAYS={'2025-01-01':'신정','2025-01-27':'임시공휴일','2025-01-28':'설날 연휴','2025-01-29':'설날','2025-01-30':'설날 연휴','2025-03-01':'삼일절','2025-03-03':'대체공휴일','2025-05-05':'어린이날·부처님오신날','2025-05-06':'대체공휴일','2025-06-03':'대통령선거일','2025-06-06':'현충일','2025-08-15':'광복절','2025-10-03':'개천절','2025-10-05':'추석 연휴','2025-10-06':'추석','2025-10-07':'추석 연휴','2025-10-08':'대체공휴일','2025-10-09':'한글날','2025-12-25':'크리스마스',
 '2026-01-01':'신정','2026-02-16':'설날 연휴','2026-02-17':'설날','2026-02-18':'설날 연휴','2026-03-01':'삼일절','2026-03-02':'대체공휴일','2026-05-05':'어린이날','2026-05-24':'부처님오신날','2026-05-25':'대체공휴일','2026-06-03':'지방선거일','2026-06-06':'현충일','2026-08-15':'광복절','2026-08-17':'대체공휴일','2026-09-24':'추석 연휴','2026-09-25':'추석','2026-09-26':'추석 연휴','2026-09-28':'대체공휴일','2026-10-03':'개천절','2026-10-05':'대체공휴일','2026-10-09':'한글날','2026-12-25':'크리스마스',
-'2027-01-01':'신정','2027-02-05':'설날 연휴','2027-02-06':'설날','2027-02-07':'설날 연휴','2027-02-08':'대체공휴일','2027-03-01':'삼일절','2027-05-05':'어린이날','2027-05-13':'부처님오신날','2027-06-06':'현충일','2027-08-15':'광복절','2027-08-16':'대체공휴일','2027-09-14':'추석 연휴','2027-09-15':'추석','2027-09-16':'추석 연휴','2027-10-03':'개천절','2027-10-04':'대체공휴일','2027-10-09':'한글날','2027-10-11':'대체공휴일','2027-12-25':'크리스마스'};
+'2027-01-01':'신정','2027-02-06':'설날 연휴','2027-02-07':'설날','2027-02-08':'설날 연휴','2027-02-09':'대체공휴일','2027-03-01':'삼일절','2027-05-01':'노동절','2027-05-03':'대체공휴일','2027-05-05':'어린이날','2027-05-13':'부처님오신날','2027-06-06':'현충일','2027-07-17':'제헌절','2027-07-19':'대체공휴일','2027-08-15':'광복절','2027-08-16':'대체공휴일','2027-09-14':'추석 연휴','2027-09-15':'추석','2027-09-16':'추석 연휴','2027-10-03':'개천절','2027-10-04':'대체공휴일','2027-10-09':'한글날','2027-10-11':'대체공휴일','2027-12-25':'크리스마스','2027-12-27':'대체공휴일'};
 const _wc={ view:'main', sel:null, vy:0, vm:0, mon:{}, ver:{}, fixed:[], notes:{}, reports:{}, lunch:{price:8000,lunch:{}},
   form:null, fixedForm:null, showCal:true, booted:false, timer:null, lcY:0, lcM:0, lcSel:null, imp:null, searchQ:'', err:false, allLoaded:false };
 const _wcPad=n=>String(n).padStart(2,'0');
@@ -17163,6 +17163,9 @@ const _KR_LUNAR_HOL = new Set([
   // 2026 설/추석/부처님
   '2026-02-16','2026-02-17','2026-02-18',
   '2026-05-24','2026-09-24','2026-09-25','2026-09-26',
+  // 2027 설/노동절/부처님/제헌절/추석 + 대체공휴일
+  '2027-02-06','2027-02-07','2027-02-08','2027-02-09','2027-05-03','2027-05-13','2027-07-19',
+  '2027-08-16','2027-09-14','2027-09-15','2027-09-16','2027-10-04','2027-10-11','2027-12-27',
 ]);
 function _isKrHoliday(ds){
   return _KR_LUNAR_HOL.has(ds) || _KR_FIXED_HOL.has(ds.slice(5));
@@ -17181,6 +17184,18 @@ function _getAccumDays(ds){
 }
 
 let YEARS = [CUR_YEAR-1, CUR_YEAR];
+
+function checkPeriodRollover(){
+  const d=new Date();
+  if(d.getFullYear()===CUR_YEAR && d.getMonth()===MONTH) return;
+  if(document.getElementById('rolloverBar')) return;
+  const el=document.createElement('div'); el.id='rolloverBar';
+  el.style.cssText='position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:100000;background:#1d4ed8;color:#fff;padding:9px 14px;border-radius:10px;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.25);display:flex;gap:10px;align-items:center;max-width:92vw;';
+  el.innerHTML=`<span>${d.getFullYear()}년 ${d.getMonth()+1}월이 됐어요. 새로고침하면 새 달 기준으로 보입니다.</span><button type="button" style="border:0;border-radius:7px;padding:5px 12px;background:#fff;color:#1d4ed8;font-weight:700;cursor:pointer;flex-shrink:0;" onclick="location.reload()">새로고침</button>`;
+  document.body.appendChild(el);
+}
+setInterval(checkPeriodRollover, 60000);
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) checkPeriodRollover(); });
 
 // ── 주문주기 설정 (localStorage) ──────────────
 function getOrderCycle(){ return parseFloat(localStorage.getItem('order_cycle_months')||'1'); }
@@ -17300,12 +17315,7 @@ async function loadAll(){
     });
   });
   YEARS = [...ySet].sort((a,b)=>a-b);
-  let bestY=CUR_YEAR, bestS=0;
-  YEARS.forEach(y=>{
-    const s=products.reduce((acc,p)=>acc+getTotalM(p,y).reduce((a,b)=>a+b,0),0);
-    if(s>bestS){bestS=s;bestY=y;}
-  });
-  salesYear=bestY; rgYear=bestY;
+  salesYear=CUR_YEAR; rgYear=CUR_YEAR;   // 항상 올해로 연다(지난해는 연도 선택칸에서)
   buildYearSelects();
   renderInv(); updateFloat();
   try{ homeRefreshSoon(); }catch(e){}   // 홈 화면이 먼저 열려 있었다면 로딩 완료 후 위젯 데이터 채우기
@@ -17802,7 +17812,7 @@ function _lodMetaFromName(name){
   let date = '';
   let m = base.match(/(20\d{2})[-.\/](\d{1,2})[-.\/](\d{1,2})/);
   if(m){ date = `${m[1]}-${pad(+m[2])}-${pad(+m[3])}`; }
-  else { m = base.match(/(\d{1,2})[-.](\d{1,2})/); if(m){ date = `${new Date().getFullYear()}-${pad(+m[1])}-${pad(+m[2])}`; } }
+  else { m = base.match(/(\d{1,2})[-.](\d{1,2})/); if(m){ date = `${_nearPastYear(+m[1], +m[2])}-${pad(+m[1])}-${pad(+m[2])}`; } }
   if(!date) date = new Date().toISOString().slice(0,10);
   let round = 1;
   const r = base.match(/-\s*(\d+)\s*$/);
@@ -21424,14 +21434,20 @@ async function _insightEnsureSeasonalCheckData(){
   _insightSeasonalCheck=(m&&typeof m==='object')?m:{};
   _insightSeasonalCheckLoaded=true;
 }
+// 1월~입고 재개일까지는 작년에 시작한 시즌이 이어진다 — 해가 바뀌어도 체크가 사라지지 않게
+function insightSeasonYear(){
+  const t=new Date(); t.setHours(0,0,0,0); const fac=insightFactoryDates();
+  return t<=new Date(t.getFullYear(),fac.resumeM,fac.resumeD) ? t.getFullYear()-1 : t.getFullYear();
+}
 function insightIsSeasonalChecked(id){
-  return _insightSeasonalCheck[id]===CUR_YEAR;
+  return _insightSeasonalCheck[id]===insightSeasonYear();
 }
 async function insightToggleSeasonalCheck(id, checked){
   const latest=await cloudKvLoad(INSIGHT_SEASONAL_CHECK_KIND);
   const merged=(latest&&typeof latest==='object')?latest:{};
-  Object.keys(merged).forEach(k=>{ if(merged[k]!==CUR_YEAR) delete merged[k]; }); // 지난 시즌 체크 자동 정리
-  if(checked) merged[id]=CUR_YEAR; else delete merged[id];
+  const sy=insightSeasonYear();
+  Object.keys(merged).forEach(k=>{ if(merged[k]!==sy) delete merged[k]; }); // 지난 시즌 체크 자동 정리
+  if(checked) merged[id]=sy; else delete merged[id];
   _insightSeasonalCheck=merged;
   await cloudKvSave(INSIGHT_SEASONAL_CHECK_KIND, merged);
   renderInsight();
@@ -26081,7 +26097,11 @@ async function loadRevenueData(){
     await loadRevYearRange();
     const latest=_revYearRange[0] || new Date().getFullYear();
     showRevLoading(true);
-    try{ if(!_revYearsLoaded.has(latest)) await loadRevenueYear(latest); }
+    try{
+      if(!_revYearsLoaded.has(latest)) await loadRevenueYear(latest);
+      // 1~3월: 전월(12월) 비교와 월별 추이가 끊기지 않게 작년도 함께 불러온다
+      if(new Date().getMonth()<=2 && _revYearRange.includes(latest-1) && !_revYearsLoaded.has(latest-1)) await loadRevenueYear(latest-1);
+    }
     finally{ showRevLoading(false); }
     _revLoaded=true;
     _renderRevCurrentPage();
@@ -28576,7 +28596,7 @@ function renderRevMonthly(){
   // 년도 목록(전체 범위) — 선택 연도가 미적재면 그 연도만 로드 후 재렌더
   const years=_revYears();
   if(!years.length) return;
-  if(!_revSelYear||!years.includes(_revSelYear)) _revSelYear=years[0]; // 최신년도 기본
+  if(!_revSelYear||!years.includes(_revSelYear)) _revSelYear=years.find(y=>!_revYearsLoaded.has(y)||_revData.some(r=>r.year===y))||years[0]; // 자료가 있는 최신년도 기본
   if(!_revYearsLoaded.has(_revSelYear)){ ensureRevYear(_revSelYear).then(renderRevMonthly); return; }
 
   // 선택년도에 있는 월 목록
@@ -28839,7 +28859,7 @@ function renderDailyReport(){
   const rgYears=[...new Set(rgYmdKeys.map(k=>Number(k.slice(0,4))))];
   const years=[...new Set([...revYears, ...rgYears])].sort((a,b)=>b-a);
   if(!years.length) return;
-  if(!_dlyFilter.year||!years.includes(_dlyFilter.year)) _dlyFilter.year=years[0];
+  if(!_dlyFilter.year||!years.includes(_dlyFilter.year)) _dlyFilter.year=years.find(y=>rgYears.includes(y)||!_revYearsLoaded.has(y)||_revData.some(r=>r.year===y))||years[0];
   if(revYears.includes(_dlyFilter.year) && !_revYearsLoaded.has(_dlyFilter.year)){ ensureRevYear(_dlyFilter.year).then(renderDailyReport); return; }
   const monthsInYear=[...new Set([
     ..._revData.filter(r=>r.year===_dlyFilter.year&&r.date).map(r=>parseInt(r.date.substring(0,2))),
@@ -35469,7 +35489,7 @@ function renderSalesPeriod(){
       const sun=new Date(mon); sun.setDate(mon.getDate()+6);
       const thu=new Date(mon); thu.setDate(mon.getDate()+3);
       // 해당 연도에 속하는 주만 포함
-      if(thu.getFullYear()!==salesYear) continue;
+      if(!isCurYear && thu.getFullYear()!==salesYear) continue;
       const mo=thu.getMonth()+1;
       const fd=new Date(thu.getFullYear(),thu.getMonth(),1);
       const wom=Math.ceil((thu.getDate()+fd.getDay())/7);
@@ -35542,18 +35562,19 @@ function salesMonthProgress(){
   const dom=(now.getFullYear()===CUR_YEAR&&now.getMonth()===MONTH)?now.getDate():dim;
   return Math.max(0.1,Math.min(1,dom/dim));
 }
+// 이번 달에서 ago개월 전 판매량 — 1월이면 작년 12월로 넘어간다
+function getMonthQtyAgo(p, ago){ const d=new Date(CUR_YEAR, MONTH-ago, 1); return getTotalM(p,d.getFullYear())[d.getMonth()]||0; }
 // 판매분석 통계 1회 계산 (KPI·인사이트·표 공용)
 function computeSalesStats(){
   const prog=salesMonthProgress();
   return products.filter(p=>!p.hidden).map(p=>{
-    const m=getYearData(p,CUR_YEAR).data;
-    const cm=m[MONTH]||0;            // 이번달 누적(실제)
-    const pm=m[Math.max(0,MONTH-1)]||0;
+    const cm=getMonthQtyAgo(p,0);    // 이번달 누적(실제)
+    const pm=getMonthQtyAgo(p,1);
     const cmProj=Math.round(cm/prog); // 이 추세 지속 시 월말 예상치
     // 전월대비: 월말 예상치 기준 + 과도값 cap(-99~999%)으로 소량 노이즈 완화
     const g=pm>0?Math.max(-99,Math.min(999,Math.round(((cmProj-pm)/pm)*100))):(cm>0?100:0);
-    const l6=m.slice(Math.max(0,MONTH-5),MONTH+1);
-    const a6=l6.length?Math.round(l6.reduce((a,b)=>a+b,0)/l6.length):0;
+    let sum6=0; for(let k=0;k<6;k++) sum6+=getMonthQtyAgo(p,k);
+    const a6=Math.round(sum6/6);
     const dl=a6>0?Math.round(p.stock/(a6/30)):999;
     const s=detectSeason(getYearData(p,getBestYear(p)).data);
     // 소량 제품의 % 노이즈 방지: 최소 물량 기준 상향
@@ -36300,7 +36321,7 @@ function renderTop5(){
   const rgProds = getRgProducts();
   const scored=rgProds.map(p=>{
     const m=getRgMonthly(p.code,CUR_YEAR);
-    const cur=m[MONTH]||0,prev=m[Math.max(0,MONTH-1)]||1;
+    const cur=m[MONTH]||0,prev=(MONTH>0?m[MONTH-1]:getRgMonthly(p.code,CUR_YEAR-1)[11])||1;
     return{...p,ratio:Math.round(((cur-prev)/prev)*100),cur};
   }).filter(p=>p.cur>0).sort((a,b)=>b.ratio-a.ratio).slice(0,5);
   const rankCls=['r1','r2','r3','',''];
@@ -36451,7 +36472,7 @@ function calcOrderDeadlineDays(p){
   let adu=s7/7;
   if(adu<=0){
     const mData=getM(p,CUR_YEAR);
-    const ref=MONTH>0?(mData[MONTH-1]||mData[MONTH]||0):(mData[MONTH]||0);
+    const ref=(MONTH>0?mData[MONTH-1]:getM(p,CUR_YEAR-1)[11])||mData[MONTH]||0;
     adu=ref/30;
   }
   if(adu<=0) return null;
@@ -40587,7 +40608,7 @@ function _buildSmartContext(msg) {
       // 이번달 로켓그로스 출고 현황
       const rgMonth = rgProds.map(p => {
         const monthly = getRgMonthly(p.code, CUR_YEAR);
-        return { name: p.name, cur: monthly[MONTH] || 0, prev: monthly[Math.max(0, MONTH-1)] || 0 };
+        return { name: p.name, cur: monthly[MONTH] || 0, prev: (MONTH>0 ? monthly[MONTH-1] : getRgMonthly(p.code, CUR_YEAR-1)[11]) || 0 };
       }).filter(x => x.cur > 0).sort((a,b) => b.cur - a.cur);
       parts.push(`[로켓그로스 이번달 출고]\n${rgMonth.map(x=>`${x.name}: ${x.cur}개 (전월${x.prev}개)`).join('\n') || '없음'}`);
     }
@@ -46789,16 +46810,20 @@ function rtEntryFocus(){
   const sc = document.querySelector('#rtTab-pickup .piv-table-scroll'); if(sc) sc.scrollTo({top:0});
   document.getElementById('rtE_cat')?.focus();
 }
+// 연도 없는 월·일의 연도: 올해로 보되, 반년 넘게 미래가 되면 작년
+function _nearPastYear(m, d){
+  const t=new Date(), y=t.getFullYear();
+  return (new Date(y, m-1, d)-t)/86400000>180 ? y-1 : y;
+}
 function _rtParseDate(v){
   const s = String(v||'').trim(); if(!s) return '';
-  const now = new Date(), Y = now.getFullYear();
   let y, m, d, a;
   if((a = s.match(/^(\d{4}|\d{2})\D+(\d{1,2})\D+(\d{1,2})$/))){ y = +a[1]; m = +a[2]; d = +a[3]; if(a[1].length===2) y += 2000; }
-  else if((a = s.match(/^(\d{1,2})\D+(\d{1,2})$/))){ y = Y; m = +a[1]; d = +a[2]; }
+  else if((a = s.match(/^(\d{1,2})\D+(\d{1,2})$/))){ m = +a[1]; d = +a[2]; y = _nearPastYear(m, d); }
   else if(/^\d+$/.test(s)){
     if(s.length===8){ y = +s.slice(0,4); m = +s.slice(4,6); d = +s.slice(6,8); }
     else if(s.length===6){ y = 2000 + +s.slice(0,2); m = +s.slice(2,4); d = +s.slice(4,6); }
-    else if(s.length===4){ y = Y; m = +s.slice(0,2); d = +s.slice(2,4); }
+    else if(s.length===4){ m = +s.slice(0,2); d = +s.slice(2,4); y = _nearPastYear(m, d); }
     else return null;
   } else return null;
   const t = new Date(y, m-1, d);
