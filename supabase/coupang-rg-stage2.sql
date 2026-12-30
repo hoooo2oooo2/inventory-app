@@ -1,8 +1,8 @@
 -- 로켓그로스(주문·재고) 저장소 — 새 테이블·새 함수만 만든다. 기존 테이블·정책은 건드리지 않는다.
---   · 읽기: coupang-sales-stage1 의 3명(admin·직원4·직원5) + 직원3
---   · 직원3은 로켓그로스만 볼 수 있다(윙 매출·지급내역 테이블은 그대로 3명만).
+--   · 읽기: coupang-sales-stage1 의 3명(admin·<대표>·<디자인담당>) + <지정직원>
+--   · <지정직원>은 로켓그로스만 볼 수 있다(윙 매출·지급내역 테이블은 그대로 3명만).
 --   · 쓰기: 서버 함수(coupang-ingest)만.
--- 적용: Supabase SQL Editor 에서 전체 Run (한 번만). 마지막 결과에 '직원3' 1줄이 보여야 한다.
+-- 적용: Supabase SQL Editor 에서 전체 Run (한 번만). 마지막 결과에 '<지정직원>' 1줄이 보여야 한다.
 -- 되돌리기: 맨 아래 ROLLBACK 블록.
 
 create table if not exists public.coupang_rg_viewers (
@@ -57,7 +57,7 @@ revoke all on public.coupang_rg_viewers from authenticated;
 revoke insert, update, delete, truncate on public.coupang_rg_order_days, public.coupang_rg_inventory, public.coupang_rg_status from authenticated;
 
 insert into public.coupang_rg_viewers (user_id)
-select user_id from public.app_profiles where username = '직원3' or name = '직원3'
+select user_id from public.app_profiles where username = '<지정직원>' or name = '<지정직원>'
 on conflict do nothing;
 
 select p.username, p.name from public.coupang_rg_viewers v join public.app_profiles p using (user_id);

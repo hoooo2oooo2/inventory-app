@@ -628,10 +628,7 @@ html, body {
         <div class="app-sub">스마트 할 일 관리</div>
       </div>
     </div>
-    <div class="person-sel">
-      <button class="person-btn" id="pb-담당A" onclick="switchPerson('담당A')">담당A</button>
-      <button class="person-btn" id="pb-담당H" onclick="switchPerson('담당H')">담당H</button>
-      <button class="person-btn" id="pb-담당B" onclick="switchPerson('담당B')">담당B</button>
+    <div class="person-sel" id="personSel">
     </div>
 
     <div class="report-search">
@@ -882,9 +879,6 @@ html, body {
       <input type="text" class="form-input" id="searchModalInput" placeholder="검색어를 입력하세요" autocomplete="off" style="flex:1">
       <select class="form-input" id="searchPersonFilter" style="width:120px;flex:none">
         <option value="">전체 담당자</option>
-        <option value="담당A">담당A</option>
-        <option value="담당H">담당H</option>
-        <option value="담당B">담당B</option>
       </select>
       <button class="submit-btn" id="searchRunBtn" style="width:auto;margin:0;padding:0 18px">검색</button>
     </div>
@@ -913,7 +907,7 @@ const S = {
   editId:    null,
   editDate:  null,
   selPri:    'medium',
-  person:    '담당A',
+  person:    '',
 };
 
 // 메모장 / 보고서 상태
@@ -924,7 +918,7 @@ const N = {
 
 // 진행중인 프로젝트 & 디자인 상태 — 3명 모두의 작업을 함께 보관
 const P = {
-  byPerson: { '담당A': [], '담당H': [], '담당B': [] },
+  byPerson: {},
   // 항목: { id, title, status:'planned'|'progress'|'done', memo, createdAt, doneAt }
 };
 
@@ -1181,7 +1175,7 @@ async function saveNotesData() {
 function switchPerson(p) {
   S.person = p;
   localStorage.setItem('work-cal-person', p);
-  ['담당A','담당H','담당B'].forEach(name => {
+  PROJ_PERSONS.forEach(name => {
     const btn = document.getElementById('pb-' + name);
     if(btn) btn.classList.toggle('active', name === p);
   });
@@ -1196,9 +1190,9 @@ async function saveReportsData() {
 }
 
 // ── 진행중인 프로젝트 & 디자인 (3명 공유) ──
-const PROJ_PERSONS    = ['담당A', '담당H', '담당B'];
+const PROJ_PERSONS    = [];   // 담당자 이름은 코드에 두지 않고 DB 설정에서 읽음 (applyOrg)
 const PROJ_STAT_LABEL = { planned:'진행전', progress:'진행중', done:'완료' };
-const PERSON_COLOR    = { '담당A':'#3182F6', '담당H':'#8B5CF6', '담당B':'#0AB68B' };
+const PERSON_COLOR    = {};
 
 // 특정 담당자의 프로젝트 배열을 로컬+클라우드에 저장
 async function saveProjectsFor(person) {
@@ -1301,7 +1295,7 @@ function renderProjects() {
   const list = document.getElementById('projList');
   if (!list) return;
 
-  const person = S.person || '담당A';
+  const person = S.person || PROJ_PERSONS[0];
   const all = [];
   (P.byPerson[person] || []).forEach(p => {
     if (p.status === 'done' && !isTodayIso(p.doneAt)) return; // 완료 후 다음날 → 완료목록으로
@@ -1342,7 +1336,7 @@ function setProjStatus(s) {
 
 function openProjModal(person, id) {
   // 추가: openProjModal(null) / 상세: openProjModal(person, id)
-  S.editProjPerson = id ? person : (S.person || '담당A');
+  S.editProjPerson = id ? person : (S.person || PROJ_PERSONS[0]);
   S.editProjId     = id || null;
   const titleEl = document.getElementById('projModalTitle');
   const dateEl  = document.getElementById('projModalDate');
@@ -1387,7 +1381,7 @@ function saveProj() {
   const memo   = document.getElementById('projMemo').value.trim();
   const status = S.projStatus || 'planned';
   const nowIso = new Date().toISOString();
-  const person = S.editProjPerson || S.person || '담당A';
+  const person = S.editProjPerson || S.person || PROJ_PERSONS[0];
   if (!Array.isArray(P.byPerson[person])) P.byPerson[person] = [];
 
   if (S.editProjId) {
@@ -1441,7 +1435,7 @@ function renderDoneList() {
   const box = document.getElementById('doneListBody');
   if (!box) return;
 
-  const person = S.person || '담당A';
+  const person = S.person || PROJ_PERSONS[0];
   const items = [];
   (P.byPerson[person] || []).forEach(p => {
     if (p.status === 'done' && p.doneAt && !isTodayIso(p.doneAt)) {
@@ -1580,7 +1574,7 @@ function fillReportFromTasks() {
 }
 
 // ── 업무 보고서 검색 ──
-const PERSONS = ['담당A','담당H','담당B'];
+const PERSONS = PROJ_PERSONS;
 
 // 모든 담당자의 보고서 수집(현재 담당자는 메모리 최신본, 나머지는 클라우드/로컬)
 async function gatherAllReports() {
@@ -2078,7 +2072,41 @@ function setupCalendar() {
   checkAlerts();
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+// ── 담당자 설정: 앱 안(iframe)에서는 부모가 읽어 둔 값, 단독으로 열면 로그인 세션으로 DB에서 읽음(읽기 전용) ──
+async function loadOrg() {
+  try { if (window.parent !== window && window.parent.__ORG) return window.parent.__ORG; } catch(e) {}
+  if (!sbCal) return null;
+  try {
+    const { data, error } = await sbCal.from('work_calendar').select('data').eq('person', '__app__').eq('kind', 'app_org').maybeSingle();
+    if (error || !data) return null;
+    return data.data;
+  } catch(e) { console.warn('설정 읽기 실패', e); return null; }
+}
+function applyOrg(org) {
+  const sel = document.getElementById('personSel');
+  const filter = document.getElementById('searchPersonFilter');
+  org.designers.forEach(d => {
+    PROJ_PERSONS.push(d.name);
+    PERSON_COLOR[d.name] = d.calColor;
+    P.byPerson[d.name] = [];
+    const b = document.createElement('button');
+    b.className = 'person-btn'; b.id = 'pb-' + d.name; b.textContent = d.name;
+    b.onclick = () => switchPerson(d.name);
+    sel.appendChild(b);
+    filter.add(new Option(d.name, d.name));
+  });
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+  let org = null;
+  // 앱 안에서는 기다림 없이 바로 시작(부모가 달력에 점을 찍는 시점이 바뀌지 않게)
+  try { if (window.parent !== window) org = window.parent.__ORG; } catch(e) {}
+  if (!org) org = await loadOrg();
+  if (!org || !Array.isArray(org.designers) || !org.designers.length) {
+    document.body.insertAdjacentHTML('afterbegin', '<div style="padding:16px;font-size:14px;">설정을 불러오지 못했습니다. 로그인한 뒤 새로고침해 주세요.</div>');
+    return;
+  }
+  applyOrg(org);
   const now  = new Date();
   S.viewYear  = now.getFullYear();
   S.viewMonth = now.getMonth();
@@ -2087,8 +2115,9 @@ document.addEventListener('DOMContentLoaded', () => {
   setupCalendar();
 
   // 담당자 초기화
-  S.person = localStorage.getItem('work-cal-person') || '담당A';
-  ['담당A','담당H','담당B'].forEach(name => {
+  const saved = localStorage.getItem('work-cal-person');
+  S.person = PROJ_PERSONS.includes(saved) ? saved : PROJ_PERSONS[0];
+  PROJ_PERSONS.forEach(name => {
     const btn = document.getElementById('pb-' + name);
     if(btn) btn.classList.toggle('active', name === S.person);
   });
