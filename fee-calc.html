@@ -37,6 +37,7 @@ h1{font-size:20px}.desc{color:var(--tx2);font-size:13px}
 button.stat{text-align:left;display:block;width:100%}button.stat:hover{border-color:#2563eb}.stat.on{border:2px solid #2563eb;padding:13px;background:var(--out-bg)}
 .stat .l{display:flex;justify-content:space-between;gap:6px}.stat .l em{font-style:normal;color:var(--out);font-weight:600}
 .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:13px}.bar .g{flex:1;min-width:120px;color:var(--tx2)}.bar b{color:var(--tx)}
+.seg{display:flex;border:1px solid var(--line);border-radius:7px;background:var(--card);padding:2px}.seg button{border:0;background:none;color:var(--tx2);border-radius:5px;padding:4px 9px;font-size:12.5px;white-space:nowrap;cursor:pointer}.seg button:hover{background:var(--hover)}.seg button.on{background:#2563eb;color:#fff;font-weight:700}
 .btn:disabled{opacity:.45;cursor:default}
 td.ck,th.ck{width:32px;text-align:center;padding-left:2px;padding-right:2px}td.ck{vertical-align:top;cursor:default}.ck input{width:16px;height:16px;accent-color:#2563eb;cursor:pointer;vertical-align:middle}table.flat td.ck,table.flat td.nm{vertical-align:middle}
 .tbl{padding:4px 8px}
@@ -97,7 +98,7 @@ const N=n=>Math.round(n||0).toLocaleString('ko-KR'), won=n=>N(n)+'원';
 const flat=t=>String(t||'').replace(/\s/g,'').toLowerCase();
 const val=v=>{const t=String(v==null?'':v).replace(/[^0-9.]/g,'');return t===''||isNaN(+t)?null:+t};
 const HOST=window.parent!==window?window.parent:null;
-let D=null,days=90,ch='',fee=null,qty=1,limit=100,view=[],own={},sim={},tok=0,srt='',pick=new Set();   // own: 줄별 수수료율, sim: 팝업에서 바꾼 값
+let D=null,days=90,ch='',fee=null,qty=1,size=50,limit=50,view=[],own={},sim={},tok=0,srt='',pick=new Set();   // own: 줄별 수수료율, sim: 팝업에서 바꾼 값
 
 /* 계산: 수수료가 비어 있으면 fee·margin은 null */
 function calc(a){
@@ -142,17 +143,16 @@ const shown=()=>srt?sorted(filter()):filter();
 const line=(a,head)=>`<tr class="it" data-k="${E(a.k)}">${head}<td title="${E(a.ch)}">${E(a.ch)}</td><td class="no" title="${E(a.no+(a.nick?' · '+a.nick:''))}">${E(a.no)}${a.nick?`<small>${E(a.nick)}</small>`:''}</td><td class="r" data-c="p"></td><td><input class="sf" inputmode="decimal" aria-label="이 상품번호의 수수료율(%)" title="이 줄만 다른 수수료율로 계산"></td><td class="r" data-c="f"></td><td class="r c-cost" data-c="c"></td><td class="r c-ship" data-c="s"></td><td class="r" data-c="m"></td><td class="r" data-c="r"></td></tr>`;
 function draw(){
   if(!D)return;stale=false;side();
-  const found=filter(),rows=srt?sorted(found):found;view=[];let body='';
+  const found=filter(),rows=srt?sorted(found):found;view=[];let body='',seen=0,all=rows.length;
   if(!rows.length&&found.length){$('#list').innerHTML=`<div class="empty"><b>${!found.some(a=>calc(a).mr!=null)?none(found):SORT[srt].plus?'마진이 남는 상품이 없습니다':'손해 나는 상품이 없습니다'}</b>표 위의 '원래대로'를 누르면 전체 목록으로 돌아갑니다.</div>`;nums(found);marks(rows);return}
   if(!rows.length){$('#stats').innerHTML='';bar(rows);$('#list').innerHTML=`<div class="empty"><b>${D.items.length?'찾는 상품이 없습니다':'판매 내역이 없습니다'}</b>최근 ${days}일 안에 팔린 상품만 나옵니다. 왼쪽에서 판매 기간을 늘리거나 판매처를 전체로 바꿔 보세요.</div>`;return}
   if(srt){
-    view=rows.slice(0,limit);
+    view=rows.slice(0,limit);seen=view.length;
     body='<tbody>'+view.map(a=>line(a,`<td class="ck"><input type="checkbox" data-pk aria-label="${E(a.name+' '+a.no)} 선택"></td><td class="nm"><b>${E(a.name)}</b><div>${E(a.type)}</div></td>`)).join('')+'</tbody>';
-  }else for(const x of groupsOf(rows)){
-    if(view.length>=limit)break;view.push(...x.rows);const n=x.rows.length;
+  }else{const gs=groupsOf(rows);all=gs.length;for(const x of gs.slice(0,limit)){seen++;view.push(...x.rows);const n=x.rows.length;
     body+='<tbody>'+x.rows.map((a,i)=>line(a,i?'':`<td class="ck" rowspan="${n}"><input type="checkbox" data-pg="${E(x.name)}" aria-label="${E(x.name)} 선택"></td><td class="nm" rowspan="${n}"><b>${E(x.name)}</b><div>${E(x.type)}${n>1?` · 상품번호 ${n}개`:''}</div></td>`)).join('')+'</tbody>';
-  }
-  $('#list').innerHTML=`<table class="${srt?'flat':''}"><thead><tr><th class="ck"><input type="checkbox" id="pall" aria-label="전체 선택" title="조회된 제품 전체 선택"></th><th>제품</th><th style="width:88px">판매처</th><th style="width:124px">상품번호</th><th class="r" style="width:86px">판매가</th><th style="width:74px" class="r">수수료율</th><th class="r" style="width:80px">수수료</th><th class="r c-cost" style="width:80px">매입가</th><th class="r c-ship" style="width:68px">배송비</th><th class="r" style="width:88px">마진</th><th class="r" style="width:72px">마진율</th></tr></thead>${body}</table>`+(view.length<rows.length?`<div class="more"><button class="btn" id="more">더 보기 (${N(view.length)} / ${N(rows.length)})</button></div>`:'');
+  }}
+  $('#list').innerHTML=`<table class="${srt?'flat':''}"><thead><tr><th class="ck"><input type="checkbox" id="pall" aria-label="전체 선택" title="조회된 제품 전체 선택"></th><th>제품</th><th style="width:88px">판매처</th><th style="width:124px">상품번호</th><th class="r" style="width:86px">판매가</th><th style="width:74px" class="r">수수료율</th><th class="r" style="width:80px">수수료</th><th class="r c-cost" style="width:80px">매입가</th><th class="r c-ship" style="width:68px">배송비</th><th class="r" style="width:88px">마진</th><th class="r" style="width:72px">마진율</th></tr></thead>${body}</table>`+(seen<all?`<div class="more"><button class="btn" id="more">더 보기 (${N(seen)} / ${N(all)}${srt?'줄':'개 제품'})</button></div>`:'');
   nums(found);marks(rows);
 }
 /* 체크 표시와 선택 줄 */
@@ -166,7 +166,7 @@ function marks(rows){
 }
 function bar(){
   const p=D.items.filter(a=>pick.has(a.k)),n=new Set(p.map(a=>a.name)).size;
-  $('#bar').innerHTML=`<div class="g">${srt?`<b>${SORT[srt].t}</b> <button class="lnk" id="unsort">원래대로</button>`:'제품별 · 많이 팔린 순'}</div>${p.length?`<span>제품 <b>${N(n)}개</b> · <b>${N(p.length)}줄</b> 선택</span><button class="btn" id="unpick">선택 해제</button>`:'<span class="mu">제품을 선택하면 엑셀로 받을 수 있습니다</span>'}<button class="btn pri" id="xls" ${p.length?'':'disabled'}>엑셀 다운로드</button>`;
+  $('#bar').innerHTML=`<div class="g">${srt?`<b>${SORT[srt].t}</b> <button class="lnk" id="unsort">원래대로</button>`:'제품별 · 많이 팔린 순'}</div><div class="seg" role="group" aria-label="한 번에 볼 개수">${[50,100,300,500,Infinity].map(n=>`<button data-n="${n}" class="${n===size?'on':''}" aria-pressed="${n===size}">${n===Infinity?'전체':n+'개'}</button>`).join('')}</div>${p.length?`<span>제품 <b>${N(n)}개</b> · <b>${N(p.length)}줄</b> 선택</span><button class="btn" id="unpick">선택 해제</button>`:'<span class="mu">제품을 선택하면 엑셀로 받을 수 있습니다</span>'}<button class="btn pri" id="xls" ${p.length?'':'disabled'}>엑셀 다운로드</button>`;
 }
 function setSort(g){
   if(!g)srt='';
@@ -174,7 +174,7 @@ function setSort(g){
     if(!srt&&!filter().some(a=>calc(a).mr!=null)){$('#fee').focus();return}
     const s=STEP[g];srt=s[s.indexOf(srt)+1]||'';
   }
-  limit=100;draw();if(g)$(`[data-s=${g}]`).focus();
+  limit=size;draw();if(g)$(`[data-s=${g}]`).focus();
 }
 /* 숫자 칸만 다시 채운다(입력 중 커서가 풀리지 않게) */
 function nums(rows){
@@ -280,12 +280,13 @@ async function load(force){
   }catch(e){if(t!==tok)return;D=null;$('#stats').innerHTML='';$('#bar').innerHTML='';$('#sub').textContent='불러오지 못했습니다';$('#list').innerHTML=`<div class="empty"><b>${E(e.message||'데이터를 읽지 못했습니다.')}</b>새로고침을 눌러 다시 시도해 주세요.</div>`}
   finally{if(t===tok)$('#reload').disabled=false}
 }
-let dt;$('#q').addEventListener('input',()=>{clearTimeout(dt);dt=setTimeout(()=>{limit=100;draw()},180)});
-$('#fee').addEventListener('input',e=>{fee=val(e.target.value);if(D)srt?draw():view.length&&nums()});
-$('#qty').addEventListener('input',e=>{qty=Math.max(1,Math.floor(val(e.target.value)||1));if(D)srt?draw():view.length&&nums()});
+let dt,rt;const recalc=()=>{clearTimeout(rt);const go=()=>{if(D)srt?draw():view.length&&nums()};if(view.length>300)rt=setTimeout(go,200);else go()};
+$('#q').addEventListener('input',()=>{clearTimeout(dt);dt=setTimeout(()=>{limit=size;draw()},180)});
+$('#fee').addEventListener('input',e=>{fee=val(e.target.value);recalc()});
+$('#qty').addEventListener('input',e=>{qty=Math.max(1,Math.floor(val(e.target.value)||1));recalc()});
 $('#reload').onclick=()=>load(true);
-$('#side').addEventListener('click',e=>{const b=e.target.closest('.nav');if(!b||!D)return;if(b.dataset.d){days=+b.dataset.d;side();load()}else{ch=b.dataset.ch;limit=100;draw()}});
-$('#list').addEventListener('click',e=>{if(e.target.id==='more'){limit+=200;draw();return}if(e.target.closest('.sf,.ck'))return;const tr=e.target.closest('tr.it');if(tr)openSim(tr.dataset.k)});
+$('#side').addEventListener('click',e=>{const b=e.target.closest('.nav');if(!b||!D)return;if(b.dataset.d){days=+b.dataset.d;side();load()}else{ch=b.dataset.ch;limit=size;draw()}});
+$('#list').addEventListener('click',e=>{if(e.target.id==='more'){limit+=size;draw();return}if(e.target.closest('.sf,.ck'))return;const tr=e.target.closest('tr.it');if(tr)openSim(tr.dataset.k)});
 $('#list').addEventListener('input',e=>{if(!e.target.matches('.sf'))return;const k=e.target.closest('tr').dataset.k,v=val(e.target.value);if(v==null)delete own[k];else own[k]=v;stale=!!srt;nums()});
 $('#list').addEventListener('change',e=>{
   const x=e.target;
@@ -300,7 +301,7 @@ $('#list').addEventListener('focusout',()=>setTimeout(flush));
 document.addEventListener('pointerdown',()=>{press=true},true);
 ['pointerup','pointercancel'].forEach(n=>document.addEventListener(n,()=>setTimeout(()=>{press=false;flush()}),true));
 $('#stats').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b)setSort(b.dataset.s)});
-$('#bar').addEventListener('click',e=>{const i=e.target.id;if(i==='unsort')setSort('');else if(i==='unpick'){pick.clear();marks()}else if(i==='xls')excel(e.target)});
+$('#bar').addEventListener('click',e=>{const i=e.target.id,b=e.target.closest('[data-n]');if(b){size=limit=+b.dataset.n;draw();$(`#bar [data-n="${size}"]`).focus();return}if(i==='unsort')setSort('');else if(i==='unpick'){pick.clear();marks()}else if(i==='xls')excel(e.target)});
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov'||e.target.closest('[data-x]'))closeSim()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSim()});
 if(HOST&&HOST.fcLoad){
