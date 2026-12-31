@@ -10181,6 +10181,7 @@ function _revealApp(sess){
   logiStartNoticeWatch();   // 다른 PC 공지 등록 시 알림 받기 시작
   try{ pivStartWatch(); }catch(e){ console.warn("pivStartWatch 실패", e); }   // 세금계산서 입금예정일 경과 알림(담당자 본인 건)
   taskStartWatch();   // 계정 간 업무 요청 실시간 알림 감시 시작
+  _acctWatchStart();   // 다른 탭의 계정 전환·권한 변경 감지
   _startAppData();   // 실제 로그인 성공(또는 저장된 세션 복원) 후에만 데이터 로드 시작 — 로그인 전 방문(봇/크롤러 포함)에는 Supabase egress 발생 안 함
 }
 function _startAppData(){
@@ -10220,7 +10221,7 @@ async function doLogin(e){
     }
     if(remember){ try{ localStorage.setItem('inv_remember_id', id); }catch{} }
     else { try{ localStorage.removeItem('inv_remember_id'); }catch{} }
-    const sess = { username:profile.username, role:profile.is_master?'master':'staff', name:profile.name||profile.username, perms:profile.perms||{}, ts:Date.now() };
+    const sess = { uid:authData.user.id, username:profile.username, role:profile.is_master?'master':'staff', name:profile.name||profile.username, perms:profile.perms||{}, ts:Date.now() };
     if(!(await loadOrgConfig())){ _orgLoadFailed(); return; }
     _revealApp(sess);
   }catch(e){
@@ -10233,6 +10234,53 @@ async function logout(){
   try{ await sb.auth.signOut(); }catch{}
   try{ localStorage.removeItem('inv_remember_id'); }catch{}
   location.reload();
+}
+
+// ── 열린 화면의 계정·권한 확인 ──
+//  권한은 화면을 열 때 한 번만 읽으므로, 다른 탭에서 계정이 바뀌거나 권한이 바뀌면 옛 메뉴가 그대로 남는다.
+//  → 바뀐 것이 확인되면 화면을 덮고 새로고침한다. (읽기 전용. 확인에 실패하면 아무것도 하지 않음)
+let _acctStarted = false, _acctStale = false, _acctBusy = false, _acctProfAt = 0;
+const _permKey = (master, perms) => (master?'M':'S') + JSON.stringify(Object.entries(perms||{}).sort());
+function _acctBlock(msg){
+  if(_acctStale) return;
+  _acctStale = true;
+  const d = document.createElement('div');
+  d.id = 'acctStale';
+  d.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#111827;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;text-align:center;font-size:16px;';
+  const t = document.createElement('div'); t.textContent = msg;
+  const b = document.createElement('button'); b.textContent = '새로고침';
+  b.style.cssText = 'background:#fff;color:#111827;border:0;border-radius:8px;padding:10px 22px;font-size:15px;cursor:pointer;';
+  b.onclick = () => location.reload();
+  d.append(t, b); document.body.appendChild(d);
+  setTimeout(() => location.reload(), 1200);   // 저장 안 한 업무보고가 있으면 브라우저가 먼저 물어봄(취소해도 화면은 가려진 상태)
+}
+async function _acctCheck(withProfile){
+  const u = window.__CURRENT_USER;
+  if(!u || !u.uid || _acctStale || _acctBusy) return;
+  _acctBusy = true;
+  try{
+    const { data, error } = await sb.auth.getSession();
+    if(error) return;
+    const uid = data?.session?.user?.id;
+    if(uid !== u.uid){ _acctBlock(uid ? '로그인 계정이 바뀌었습니다. 화면을 새로 불러옵니다.' : '로그아웃되었습니다. 화면을 새로 불러옵니다.'); return; }
+    if(!withProfile || Date.now() - _acctProfAt < 60*1000) return;
+    _acctProfAt = Date.now();
+    const r = await sb.from('app_profiles').select('is_master,perms').eq('user_id', u.uid).maybeSingle();
+    if(r.error || !r.data) return;
+    if(_permKey(r.data.is_master, r.data.perms) !== _permKey(u.role==='master', u.perms)) _acctBlock('계정 권한이 변경되었습니다. 화면을 새로 불러옵니다.');
+  }catch(e){ console.warn('계정 확인 실패', e); }
+  finally{ _acctBusy = false; }
+}
+function _acctWatchStart(){
+  if(_acctStarted) return;
+  _acctStarted = true;
+  _acctProfAt = Date.now();
+  // 콜백 안에서 sb 를 바로 부르면 잠금에 걸릴 수 있어 다음 틱에 확인
+  sb.auth.onAuthStateChange(() => setTimeout(() => _acctCheck(false), 0));
+  window.addEventListener('storage', () => _acctCheck(false));
+  window.addEventListener('focus', () => _acctCheck(true));
+  document.addEventListener('visibilitychange', () => { if(!document.hidden) _acctCheck(true); });
+  setInterval(() => { if(!document.hidden) _acctCheck(true); }, 60*1000);
 }
 
 // ══════════════════════════════════════════════
@@ -13304,7 +13352,7 @@ async function mpDeleteAccount(username){
     if(session?.user){
       const { data: profile, error } = await sb.from('app_profiles').select('username,name,is_master,perms').eq('user_id', session.user.id).maybeSingle();
       if(!error && profile){
-        const sess = { username:profile.username, role:profile.is_master?'master':'staff', name:profile.name||profile.username, perms:profile.perms||{}, ts:Date.now() };
+        const sess = { uid:session.user.id, username:profile.username, role:profile.is_master?'master':'staff', name:profile.name||profile.username, perms:profile.perms||{}, ts:Date.now() };
         // _revealApp는 뒤에 선언된 모듈 변수를 사용하므로, 스크립트가 끝까지 실행돼
         // 모든 선언이 초기화된 뒤(마이크로태스크) 호출 — TDZ 오류 방지
         if(!(await loadOrgConfig())){ _orgLoadFailed(); return; }
@@ -18162,6 +18210,7 @@ function goPage(p){
   if(p!=='review') _rvwStopPoll();
   if(p!=='knowledge') kbGraphStopLoop();
   currentPage=p;
+  _acctCheck(false);
   // 디자인팀 직원별 업무보고(rpt_*)는 협업업무(page-collab)를 직원 스코프로 재사용
   _designScopePerson = PERSON_MENUS[p] || null;
   const _pageId = PERSON_MENUS[p] ? 'collab' : p;
@@ -45887,6 +45936,7 @@ async function _pbRemove(id){
 }
 
 async function pbReload(){
+  if(_permOf('phoneorder')==='none') return;   // 화면을 거치지 않고 직접 불러도 권한 없으면 읽지 않음
   const ym = document.getElementById('pbMonth').value || _pivToday().slice(0,7);
   const [u, m] = await Promise.all([_pbFetchUnpaid(), _pbFetchMonth(ym)]);
   if(u===null || m===null){ toast('전화구매건을 불러오지 못했습니다. 잠시 후 새로고침해주세요.'); if(!_pbLoaded) return; }
