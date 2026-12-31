@@ -894,10 +894,11 @@ select{cursor:pointer;}
     <div class="table-top">
       <span class="table-top-title">연차 사용 내역</span>
       <div style="display:flex;gap:8px">
+        <select id="leaveFilterYear" onchange="leaveYear=this.value;renderLeaveTable()" style="height:28px;font-size:12px;padding:0 8px;border:1px solid var(--border2);border-radius:7px;outline:none;font-family:'Pretendard',sans-serif;background:var(--white)"></select>
         <select id="leaveFilterEmp" onchange="renderLeaveTable()" style="height:28px;font-size:12px;padding:0 8px;border:1px solid var(--border2);border-radius:7px;outline:none;font-family:'Pretendard',sans-serif;background:var(--white)">
           <option value="">전체 직원</option>
         </select>
-        <button class="btn btn-ghost btn-sm" onclick="document.getElementById('leaveFilterEmp').value='';renderLeaveTable()">초기화</button>
+        <button class="btn btn-ghost btn-sm" onclick="document.getElementById('leaveFilterEmp').value='';leaveYear=String(new Date().getFullYear());renderLeaveTable()">초기화</button>
       </div>
     </div>
     <div class="scroll-x">
@@ -2516,6 +2517,7 @@ function addLeaveRecord(){
   const conv=document.getElementById('leaveHourConvert');if(conv)conv.textContent='';
   saveLeaveData();
   renderEmployeeList();
+  if(leaveYear!=='all') leaveYear=date.slice(0,4);
   renderLeaveTable();
   toast(`✅ ${emp.name} — ${displayStr} 연차 등록 완료`);
 }
@@ -2564,6 +2566,7 @@ function saveLeaveEdit(id){
 
 // 연월차 테이블 정렬 상태 (기본: 사용 날짜 내림차순)
 let leaveSort = { key:'date', dir:'desc' };
+var leaveYear = String(new Date().getFullYear());   // 연차 사용 내역 조회 년도 ('all' = 전체)
 function sortLeaveBy(key){
   if(leaveSort.key===key){ leaveSort.dir = leaveSort.dir==='asc' ? 'desc' : 'asc'; }
   else { leaveSort.key = key; leaveSort.dir = (key==='name'||key==='reason') ? 'asc' : 'desc'; }
@@ -2573,6 +2576,17 @@ function sortLeaveBy(key){
 function renderLeaveTable(){
   const filterEmpId=parseInt(document.getElementById('leaveFilterEmp')?.value)||0;
   let records=filterEmpId?leaveRecords.filter(r=>r.empId===filterEmpId):leaveRecords;
+  // 년도 선택: 내역이 있는 년도 + 올해. 'all' 은 전체. (카드·표의 사용/잔여 합계 계산은 바꾸지 않음)
+  const yearOf=r=>String(normalizeToISO(r.date)).slice(0,4);
+  const ySel=document.getElementById('leaveFilterYear');
+  if(ySel){
+    const years=new Set(leaveRecords.map(yearOf).filter(y=>/^\d{4}$/.test(y)));
+    years.add(String(new Date().getFullYear()));
+    if(leaveYear!=='all') years.add(leaveYear);
+    ySel.innerHTML=[...years].sort().reverse().map(y=>`<option value="${y}">${y}년</option>`).join('')+'<option value="all">전체 년도</option>';
+    ySel.value=leaveYear;
+  }
+  if(leaveYear!=='all') records=records.filter(r=>yearOf(r)===leaveYear);
   const tbody=document.getElementById('leaveTableBody');
   // 헤더 정렬 표시 갱신
   document.querySelectorAll('.sort-ind').forEach(s=>{
@@ -2580,7 +2594,7 @@ function renderLeaveTable(){
     s.style.color = 'var(--blue)'; s.style.fontSize='9px';
   });
   if(!records.length){
-    tbody.innerHTML='<tr class="empty-row"><td colspan="6">연차 사용 내역이 없습니다</td></tr>';
+    tbody.innerHTML=`<tr class="empty-row"><td colspan="6">${leaveYear==='all'?'':leaveYear+'년 '}연차 사용 내역이 없습니다</td></tr>`;
     return;
   }
   // 각 행의 표시/정렬용 값 계산
