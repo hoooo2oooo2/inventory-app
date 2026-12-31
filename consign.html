@@ -452,9 +452,13 @@ const dupKey=o=>[o.vendorId,flat(o.customer),digits(o.phone),flat(o.addr),o.item
 const dupOf=(o,s=S)=>s.orders.find(x=>x.id!==o.id&&dupKey(x)===dupKey(o)&&Math.abs(Date.parse(x.date)-Date.parse(o.date))<=DUP_DAYS*864e5);
 
 /* 계산서 금액 */
+/* 우리가 입금하는 곳(위탁 받는 곳)은 입금하고 주문완료한 달에 합산한다. paidDate 가 없는 기존 주문은 주문 날짜의 달 */
+const billMonth=o=>((statusOf(o)!=='발주 대기'&&o.paidDate)||o.date).slice(0,7);
+const billList=(vid,month)=>ordersOf(vid,null).filter(o=>billMonth(o)===month);
+const billMonthOfReturn=r=>{const o=find(r.orderId);return o?billMonth(o):(r.orderDate||'').slice(0,7)};
 function invoiceOf(vid,month){
-  const out=typeOf(vid)==='out', l=ordersOf(vid,month), done=l.filter(o=>!['발주 대기','입금 대기'].includes(statusOf(o)));
-  const back=sum(S.returns.filter(r=>r.vendorId===vid&&(r.date||'').slice(0,7)===month&&(r.orderDate||'').slice(0,7)===month&&r.method!=='offset'),r=>r.refund);
+  const out=typeOf(vid)==='out', l=billList(vid,month), done=l.filter(o=>!['발주 대기','입금 대기'].includes(statusOf(o)));
+  const back=sum(S.returns.filter(r=>r.vendorId===vid&&(r.date||'').slice(0,7)===month&&billMonthOfReturn(r)===month&&r.method!=='offset'),r=>r.refund);
   if(out){const used=sum(done,usedOf),goods=sum(done,o=>M(o).gross),cash=sum(S.returns.filter(r=>r.vendorId===vid&&(r.date||'').slice(0,7)===month&&r.method!=='offset'),r=>r.refund);
     return{goods,ship:0,back:used+cash,total:goods-used-cash,got:goods-used,used,n:l.length,wait:sum(l.filter(o=>statusOf(o)==='발주 대기'),o=>o.settlement||0)}}
   const goods=sum(done,o=>o.vatTotal),ship=['비츠온','엠코니'].includes(vn(vid).name)?sum(done,o=>o.shipping):0;
@@ -699,10 +703,10 @@ st(){
   const money=vid?card(typeOf(vid)==='out'?'계산서 발행할 금액':'계산서 받을 금액',won(rows[0].i.total),typeOf(vid)==='out'?`실제 입금받은 금액${rows[0].i.wait?` · 입금 전 ${won(rows[0].i.wait)}`:''}`:`제품값 ${won(rows[0].i.goods)} + 택배비 ${won(rows[0].i.ship||0)}${rows[0].i.back?` − 차감 ${won(rows[0].i.back)}`:''}`,'hi')
     :card('발행할 계산서',won(tot('out')),'위탁 주는 곳','hi')+card('받을 계산서',won(tot('in')),'위탁 받는 곳','hi');
   MD=ms.map((x,i)=>({m:x,...data[i]}));
-  const isOut=vid&&typeOf(vid)==='out',inRows=rows.filter(r=>vid?true:!r.out),shipSum=vid?sum(ordersOf(vid,m),o=>o.shipping):sum(inRows,r=>r.i.ship),credit=sum(list,v=>creditOf(v.id));
+  const isOut=vid&&typeOf(vid)==='out',inRows=rows.filter(r=>vid?true:!r.out),shipSum=vid?sum(billList(vid,m),o=>o.shipping):sum(inRows,r=>r.i.ship),credit=sum(list,v=>creditOf(v.id));
   const shipCard=card(isOut?'받은 택배비':'지불할 택배비',won(shipSum),isOut?'업체에게 받는 금액':vid&&vn(vid).name==='비츠온'?'월말 지급 · 계산서 금액에 포함':'계산서 금액에 포함');
   const creditCard=credit?card('남은 반품 차감액',won(credit),'다음 주문에서 빠집니다'):'';
-  const detail=vid?`<details class="card tbl" style="margin-top:12px"><summary style="padding:8px 6px;cursor:pointer;font-weight:700">${mlbl(m)} 주문별 내역 ${ordersOf(vid,m).length}건 (대조용)</summary><table><thead><tr><th style="width:50px">날짜</th><th style="width:104px">고객</th><th>상품</th><th class="r" style="width:88px">${typeOf(vid)==='out'?'입금 금액':'지급 제품값'}</th><th class="r" style="width:66px">택배비</th><th class="r" style="width:80px">환불 차감</th><th style="width:88px">상태</th></tr></thead><tbody>${ordersOf(vid,m).map(o=>`<tr onclick="openOrder('${o.id}')"><td class="d">${o.date.slice(5)}</td><td>${E(o.customer)}</td><td>${E(itemsText(o))}</td><td class="r">${won(typeOf(vid)==='out'?(o.settlement||0)-usedOf(o):o.vatTotal-usedOf(o))}</td><td class="r">${won(o.shipping)}</td><td class="r">${usedOf(o)?'-'+won(usedOf(o)):'-'}</td><td>${badge(o)}</td></tr>`).join('')||'<tr><td colspan="7" class="desc">주문이 없습니다.</td></tr>'}</tbody></table></details>`:'';
+  const detail=vid?`<details class="card tbl" style="margin-top:12px"><summary style="padding:8px 6px;cursor:pointer;font-weight:700">${mlbl(m)} 주문별 내역 ${billList(vid,m).length}건 (대조용)</summary><table><thead><tr><th style="width:50px">날짜</th><th style="width:104px">고객</th><th>상품</th><th class="r" style="width:88px">${typeOf(vid)==='out'?'입금 금액':'지급 제품값'}</th><th class="r" style="width:66px">택배비</th><th class="r" style="width:80px">환불 차감</th><th style="width:88px">상태</th></tr></thead><tbody>${billList(vid,m).map(o=>`<tr onclick="openOrder('${o.id}')"><td class="d">${o.date.slice(5)}${o.date.slice(0,7)!==billMonth(o)?`<div class="desc">${o.paidDate.slice(5)} 입금</div>`:''}</td><td>${E(o.customer)}</td><td>${E(itemsText(o))}</td><td class="r">${won(typeOf(vid)==='out'?(o.settlement||0)-usedOf(o):o.vatTotal-usedOf(o))}</td><td class="r">${won(o.shipping)}</td><td class="r">${usedOf(o)?'-'+won(usedOf(o)):'-'}</td><td>${badge(o)}</td></tr>`).join('')||'<tr><td colspan="7" class="desc">주문이 없습니다.</td></tr>'}</tbody></table></details>`:'';
   return head(vid?`${E(vn(vid).name)} 정산·분석 ${tag(typeOf(vid))}`:'정산·분석','계산서 금액과 월별 흐름을 한 화면에서 봅니다.',btn('📥 엑셀 내려받기','downSettle()'))+(vid?'':'')
   +`<div class="filters">${monthSel(false)}${m!==NOW?btn('↩ 이번 달로',"month=NOW;render()",'pri'):''}</div>
   <div class="stats">${money}${shipCard}${card(mlbl(m)+' 정산금액',won(s.sales),`주문 ${s.n}건 · 수량 ${s.qty}개`)}${card(mlbl(m)+' 마진',won(s.margin),`마진율 ${s.rate.toFixed(1)}%`)}${creditCard}</div>
@@ -750,10 +754,10 @@ function markDone(id,on){
   guard(`주문완료 체크 해제: ${o.date} ${o.customer}${o.doneBy?` (${o.doneBy} · ${o.doneAt} 체크)`:''}`,()=>doMark(id,false));
 }
 function doMark(id,on){return change(id,(o,s)=>{const name=vn(o.vendorId).name;
-  if(on){if(statusOf(o)!=='발주 대기')return false;o.status='주문완료';o.doneAt=stamp();o.doneBy=ME;
+  if(on){if(statusOf(o)!=='발주 대기')return false;o.status='주문완료';o.doneAt=stamp();o.doneBy=ME;if(typeOf(o.vendorId)!=='out')o.paidDate=TODAY;
     applyCredit(s,o,payBase(o));
     addLog(s,o.vendorId,`주문완료 체크: ${label(o)}`)}
-  else{if(statusOf(o)!=='주문완료')return false;o.status='발주 대기';delete o.doneAt;delete o.doneBy;delete o.needPay;delete o.needShip;dropCredit(s,o.id);addLog(s,o.vendorId,`주문완료 해제: ${label(o)}`)}})}
+  else{if(statusOf(o)!=='주문완료')return false;o.status='발주 대기';delete o.doneAt;delete o.doneBy;delete o.paidDate;delete o.needPay;delete o.needShip;dropCredit(s,o.id);addLog(s,o.vendorId,`주문완료 해제: ${label(o)}`)}})}
 function paid(id){change(id,(o,s)=>{if(statusOf(o)!=='입금 대기')return false;applyCredit(s,o,o.settlement);o.status='출고 대기';addLog(s,o.vendorId,`입금 확인: ${label(o)}`)})}
 function transferred(id){change(id,(o,s)=>{if(!o.needPay)return false;applyCredit(s,o,o.vatTotal+(o.shipping||0));delete o.needPay;o.needShip=true;o.status='이체완료';addLog(s,o.vendorId,`이체 완료: ${label(o)}`)})}
 function shipped(id){change(id,(o,s)=>{delete o.needShip;o.status='완료';addLog(s,o.vendorId,`발송 완료: ${label(o)}`)})}
@@ -947,9 +951,9 @@ function openStatement(date){
   modal('🧾 거래명세서',`<div class="noprint" style="margin-bottom:8px">날짜 <select class="pst" onchange="openStatement(this.value)">${opts(dates,stDate)}</select></div><div style="margin-bottom:8px"><b>리노우 귀중</b> · ${stDate} · 건명: 태양광 퇴치기</div><table><thead><tr><th>품목</th><th style="width:44px">수량</th><th class="r" style="width:80px">단가</th><th class="r" style="width:90px">금액</th><th style="width:100px">받는 분</th></tr></thead><tbody>${r.map(x=>`<tr><td>${E(x[0])}</td><td>${x[1]}</td><td class="r">${won(x[2])}</td><td class="r">${won(x[3])}</td><td>${E(x[4])}</td></tr>`).join('')}<tr><td colspan="3"><b>합계</b></td><td class="r"><b>${won(sum(r,x=>x[3]))}</b></td><td></td></tr></tbody></table>`,
   btn('닫기','closeM()')+btn('📝 견적서 양식으로',"makeQuote(ordersOf(idOf('리노우'),null).filter(o=>o.date===stDate),stDate)")+btn('⬇ 엑셀',"download(xlsxBlob([['품목','수량','단가','금액','받는 분'],...stRows()],[40,7,12,14,16]),'리노우_거래명세서_'+stDate+'.xlsx')")+btn('🖨 인쇄',"document.body.classList.add('printing');print();document.body.classList.remove('printing')",'pri'),true)}
 function downSettle(){
-  const m=month||NOW,head=['날짜','업체','고객명','상품','수량','정산(입금)금액','원가(부가세 포함)','택배비','환불 차감','마진','상태'];
-  const l=ordersOf(cur.v,m).map(o=>{const x=M(o);return[o.date,vn(o.vendorId).name,o.customer,itemsText(o),qtyOf(o),o.settlement||0,o.vatTotal,o.shipping||0,usedOf(o),x.margin??'',statusOf(o)]});
-  download(xlsxBlob([head,...l],[12,10,12,44,6,14,16,9,10,10,10]),`위탁정산_${cur.v?vn(cur.v).name:'전체'}_${m}.xlsx`)}
+  const m=month||NOW,head=['날짜','업체','고객명','상품','수량','정산(입금)금액','원가(부가세 포함)','택배비','환불 차감','마진','상태','입금일'];
+  const l=billList(cur.v,m).map(o=>{const x=M(o);return[o.date,vn(o.vendorId).name,o.customer,itemsText(o),qtyOf(o),o.settlement||0,o.vatTotal,o.shipping||0,usedOf(o),x.margin??'',statusOf(o),o.paidDate||'']});
+  download(xlsxBlob([head,...l],[12,10,12,44,6,14,16,9,10,10,10,12]),`위탁정산_${cur.v?vn(cur.v).name:'전체'}_${m}.xlsx`)}
 
 /* ---------- 반품 ---------- */
 let RT=null;
