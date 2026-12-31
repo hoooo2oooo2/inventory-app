@@ -5603,6 +5603,7 @@ html.mob-native .lcr-det-val{font-size:15px;}
         </div>
         <input class="cs-search" id="pbSearch" placeholder="수취인·연락처·상품명·코드 검색" autocomplete="off" oninput="pbSearchChanged()"/>
         <button class="cs-mini-btn" onclick="pbReload()">🔄 새로고침</button>
+        <button class="cs-add-btn" id="pbRevBtn" style="background:#4338CA;color:#fff;" onclick="pbRevOpen()" title="보고 있는 월의 전화구매건을 매출 '통합'에 반영 — 미리보기 후 실행">📋 통합 반영</button>
         <button class="cs-add-btn" id="pbDownloadBtn" style="background:#0F766E;color:#fff;" onclick="pbDownloadExcel()" title="지금 보고 있는 월·날짜·검색 조건 그대로 엑셀로 받기">📥 엑셀 다운로드</button>
         <button class="cs-add-btn" id="pbUploadBtn" onclick="pbOpenUpload()">📤 엑셀 업로드</button>
         <button class="cs-add-btn" id="pbAddBtn" style="background:var(--emerald-600);" onclick="pbOpenModal()">＋ 수기 입력</button>
@@ -45838,7 +45839,7 @@ function pbInit(){
     pbBindDrop();
   }
   const canEdit = _pivCanEdit();
-  ['pbUploadBtn','pbAddBtn'].forEach(id=>{ const b=document.getElementById(id); if(b) b.style.display = canEdit ? '' : 'none'; });
+  ['pbUploadBtn','pbAddBtn','pbRevBtn'].forEach(id=>{ const b=document.getElementById(id); if(b) b.style.display = canEdit ? '' : 'none'; });
   if(!_pbLoaded) pbReload(); else pbRender();
   setTimeout(_pbFitCols,0);
 }
@@ -46014,6 +46015,7 @@ async function pbCatSet(id, cat){
     const recs = latest.map(r=> r.id===id ? { ...r, category:cat, updatedAt:now } : (r.category ? null : { ...r, category:cat, updatedAt:now })).filter(Boolean);
     if(!recs.length || !(await _pbUpsert(recs))){ toast('저장에 실패했습니다. 다시 시도해주세요.'); pbRender(); return; }
     await pbReload();
+    pbRevAuto([base.date]);
     const n = recs.length-1;
     toast(cat ? (n>0 ? `거래구분 '${cat}' 저장 — 같은 연락처·주소의 ${n}건에도 자동 기입했어요.` : `거래구분 '${cat}' 저장되었습니다.`) : '거래구분이 비워졌습니다.');
   } finally { _pbCatBusy = false; }
@@ -46252,6 +46254,7 @@ async function pbConfirmUpload(){
   _pbPage = 0;
   await pbReload();
   toast(`${recs.length}건 업로드되었습니다.${dup?` (중복 ${dup}건 제외)`:''}`);
+  pbRevAuto([date]);
 }
 
 // ───────────────── 수기 입력 / 수정 / 삭제 ─────────────────
@@ -46310,7 +46313,13 @@ async function pbSave(){
   Object.assign(rec, _pbFlags(rec));
   const btn = document.getElementById('pbSaveBtn');
   btn.disabled = true; btn.textContent = '저장 중…';
-  const old = _pbEditId ? (_pbFind(_pbEditId) || {}) : {};
+  let old = _pbEditId ? (_pbFind(_pbEditId) || {}) : {};
+  if(_pbEditId){   // 통합 연결 정보는 최신본 기준(자동 반영이 방금 기록했을 수 있음)
+    await _pbRevChain;
+    const cur = await _pbFetchByIds([_pbEditId]);
+    if(cur===null){ btn.disabled = false; btn.textContent = '저장'; toast('최신 내용을 불러오지 못했습니다. 잠시 후 다시 시도해주세요.'); return; }
+    if(cur[0]) old = { ...old, revId:cur[0].revId, revSig:cur[0].revSig, revKeep:cur[0].revKeep };
+  }
   const now = new Date().toISOString();
   const full = _pbEditId ? { ...old, ...rec, id:_pbEditId, updatedAt:now } : { ...rec, id:_pivNewId('pb'), source:'manual', createdAt:now };
   const ok = await _pbUpsert([full]);
@@ -46331,17 +46340,22 @@ async function pbSave(){
     }catch(e){ console.warn('거래구분 자동 기입 실패', e); }
   }
   await pbReload();
+  pbRevAuto([old.date, full.date], full.date<PB_REV_FROM && full.revId ? [full] : []);
   toast((_pbEditId ? '수정되었습니다.' : '등록되었습니다.') + (catN ? ` 같은 연락처·주소 ${catN}건에도 거래구분 '${full.category}'을(를) 자동 기입했어요.` : ''));
 }
 function pbDelete(id){
   if(!_pivCanEdit()){ toast('수정 권한이 없습니다.'); return; }
   const r = _pbFind(id); if(!r) return;
   _openDelPw(`전화구매건 삭제 — ${r.recipient||''} / ${r.product||''}`, async ()=>{
+    await _pbRevChain;
+    const cur = await _pbFetchByIds([id]);
+    const gone = (cur && cur[0]) || r;
     const ok = await _pbRemove(id);
     if(!ok){ toast('삭제되지 않았습니다. 잠시 후 다시 시도해주세요.'); return; }
     if(r.invoiceId){ try{ await _pbSyncInvoice({ ...r, invoiceId:'' }, r.invoiceId); }catch(e){} }   // 계산서 쪽 연동 목록에서도 제거
     await pbReload();
     toast('삭제되었습니다.');
+    pbRevAuto([gone.date], [gone]);
   });
 }
 
@@ -46428,6 +46442,255 @@ async function _pbSyncFromInvoice(inv){
     if(changed){ n.updatedAt = new Date().toISOString(); upd.push({ ...n, ..._pbFlags(n) }); }
   });
   if(upd.length){ await _pbUpsert(upd); if(_pbLoaded) pbReload(); }
+}
+
+// ───────────────── 전화구매건 → 매출 '통합' 자동 반영 ─────────────────
+//  · 백데이터에 연결되는 상품 줄만 revenue(판매처 '전화구매건', 주문번호 '1', 상품번호 공란, 배송비 0)에 넣는다.
+//  · 판매가 = 정산예정금액 = 총금액. 백데이터에 없는 줄의 금액은 같은 주문(날짜·수취인·연락처)의 첫 반영 줄에 더한다.
+//  · 주문 전체에 금액이 없으면 거래구분 '구매'인 줄만 0원으로 넣는다(누락·불량·오배송 재발송은 제외).
+//  · 전화구매건 레코드의 revId/revSig/revKeep 로 연결을 기억 → 같은 건이 두 번 들어가지 않고, 통합에서 입력한 배송비는 유지.
+//  DB 쓰기는 _pbRevApply 한 곳에서만 한다.
+const PB_REV_FROM = '2026-07-01';   // 이 날짜 이전 매출은 예전에 엑셀로 올린 자료라 건드리지 않는다
+const PB_REV_CH = '전화구매건';
+// 상품코드가 ss소장·공란이라 상품명만으로 고를 수 없는 것 (2026-12-31 사용자 확정)
+const PB_REV_ALIAS = { '태양광민들레꽃등':'SSDANDE', '태양광100구cob정원등말뚝형':'SSCOB100' };
+function _pbRevClean(s){ return String(s||'').toLowerCase().replace(/\[[^\]]*\]|\(j\)|★|대형★★/g,'').replace(/[^a-z0-9가-힣]/g,''); }
+function _pbRevSim(a,b){
+  const bi = s=>{ const x=new Set(); for(let i=0;i<s.length-1;i++) x.add(s.slice(i,i+2)); return x; };
+  const A=bi(a), B=bi(b); if(!A.size||!B.size) return 0;
+  let n=0; A.forEach(v=>{ if(B.has(v)) n++; });
+  return 2*n/(A.size+B.size);
+}
+// 전화구매건 한 줄에 대응하는 백데이터 행. 확신할 수 없으면 null
+function _pbRevMatcher(){
+  const byCode=getBdMap(), byName=getBdNameMap();
+  const byClean=new Map();
+  _bdData.forEach(b=>{ const k=_pbRevClean(b.name); if(k){ (byClean.get(k)||byClean.set(k,[]).get(k)).push(b); } });
+  const hasCode=(b,c)=>[b.code,...(b.aliasCodes||[])].some(x=>String(x||'').trim().toLowerCase()===c);
+  return r=>{
+    const c=String(r.code||'').trim().toLowerCase(), n=_pbRevClean(r.product);
+    const shared=!c||SHARED_BD_CODES.has(c);
+    if(!n) return null;
+    // ① 상품명이 그대로 맞으면 상품명 우선(코드를 잘못 적은 경우 대비)
+    const ex=byClean.get(n)||[];
+    const exCode=shared?[]:ex.filter(b=>hasCode(b,c));
+    if(exCode.length) return exCode[0];
+    if(ex.length && new Set(ex.map(b=>b.price||0)).size===1) return ex[0];
+    // ② 상품코드
+    if(!shared){
+      const nm=byName[normName(r.product)];
+      if(byCode[c]) return byCode[c];
+      if(nm) return nm;
+      // ③ 같은 코드에 상품이 여러 개면 상품명이 가장 비슷한 것(색상이 어긋나면 제외)
+      const sc=_bdData.filter(b=>hasCode(b,c))
+        .filter(b=>!['흰','노란','블루','핑크'].some(col=>String(r.product).includes(col) !== String(b.name).includes(col) && /흰|노란|블루|핑크/.test(r.product)))
+        .map(b=>[_pbRevSim(n,_pbRevClean(b.name)),b]).sort((x,y)=>y[0]-x[0]);
+      return (sc.length && sc[0][0]>=0.5) ? sc[0][1] : null;
+    }
+    const alias=PB_REV_ALIAS[n];
+    if(alias){ const a=_bdData.find(b=>hasCode(b,alias.toLowerCase())); if(a) return a; }
+    return byName[normName(r.product)] || null;
+  };
+}
+const _pbRevQty = v=>{ const n=parseFloat(String(v==null?'':v).replace(/,/g,'')); return isNaN(n)||n<=0 ? null : n; };
+const _pbRevGroupKey = r=>[r.date,_pbNorm(r.recipient),_pbNorm(r.phone1)].join('|');
+const _pbRevKeepSig = r=>JSON.stringify([r.product||'',r.code||'',String(r.qty||''),r.category||'']);
+// 계획 세우기(읽기만 함). pbRows = 대상 날짜의 전화구매건 전체, revRows = 그 날짜의 통합 전화구매건 + 연결된 행
+function _pbRevPlan(pbRows, revRows, removed){
+  const match=_pbRevMatcher();
+  const revById=new Map(revRows.map(x=>[x.id,x]));
+  const claimed=new Set(pbRows.map(r=>r.revId).filter(Boolean));
+  const plan={ ins:[], upd:[], link:[], del:[], skipped:[], same:0, lost:0 };
+  (removed||[]).forEach(r=>{ if(r.revId && revById.has(r.revId)) plan.del.push({ rec:null, id:r.revId }); claimed.add(r.revId); });
+  const groups=new Map();
+  pbRows.filter(r=>r.date>=PB_REV_FROM)
+    .sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')) || (a.seq||0)-(b.seq||0) || String(a.id).localeCompare(String(b.id)))
+    .forEach(r=>{ const k=_pbRevGroupKey(r); (groups.get(k)||groups.set(k,[]).get(k)).push(r); });
+  groups.forEach(list=>{
+    const total=list.reduce((t,r)=>t+(Number(r.amount)||0),0);
+    const items=list.map(r=>{
+      let bd=match(r); const cur=r.revId?revById.get(r.revId):null;
+      // 연결된 뒤 백데이터 이름이 바뀌어도 전화구매건 줄이 그대로면 기존 연결을 유지
+      if(!bd && cur && r.revKeep===_pbRevKeepSig(r)) bd={ name:cur.model_name, price:cur.unit_cost, type:cur.item_type };
+      const qty=_pbRevQty(r.qty);
+      const why=!bd?'백데이터에 없는 상품명':!qty?'수량 없음':(!total && r.category!=='구매')?'총금액 없는 재발송':'';
+      return { r, bd, qty, cur, why };
+    });
+    const ok=items.filter(x=>!x.why);
+    const orphan=items.filter(x=>x.why).reduce((t,x)=>t+(Number(x.r.amount)||0),0);
+    if(!ok.length) plan.lost+=orphan;
+    items.filter(x=>x.why).forEach(x=>{
+      plan.skipped.push({ rec:x.r, why:x.why });
+      if(x.cur) plan.del.push({ rec:x.r, id:x.cur.id });
+    });
+    ok.forEach((x,i)=>{
+      const { r, bd, qty, cur }=x;
+      const price=Math.round((Number(r.amount)||0)+(i===0?orphan:0));
+      const unit=Number(bd.price)||0, cost=Math.round(unit*qty);
+      const ship=cur?Number(cur.shipping_fee)||0:0;
+      const margin=Math.round(price-cost-ship);
+      const row={ year:Number(r.date.slice(0,4)), sale_date:r.date.slice(5), channel:PB_REV_CH, order_no:'1',
+        buyer:r.recipient||'', receiver:r.recipient||'', phone1:r.phone1||'', phone2:r.phone2||'', zip:r.zip||'', address:r.addr||'',
+        item_no:'', item_type:bd.type||'', item_code:r.code||'', model_name:bd.name||r.product, order_qty:qty, ship_qty:i===0?1:0,
+        shipping_fee:ship, sale_price:price, settlement:price, cost_price:cost, margin,
+        margin_rate:price>0?Math.round(margin/price*10000)/10000:0, unit_cost:unit };
+      const sig=JSON.stringify([r.date,row.receiver,row.phone1,row.phone2,row.zip,row.address,row.item_code,String(r.product||''),qty,price,row.ship_qty]);
+      const meta={ revSig:sig, revKeep:_pbRevKeepSig(r) };
+      if(cur){
+        if(r.revSig===sig) plan.same++; else plan.upd.push({ rec:r, id:cur.id, row, meta });
+      } else if(r.revId && r.revSig===sig){
+        plan.skipped.push({ rec:r, why:'통합에서 직접 삭제한 건(다시 넣지 않음)' });
+      } else {
+        const hit=revRows.find(v=>!claimed.has(v.id) && v.order_no==='1' && v.year===row.year && v.sale_date===row.sale_date
+          && v.receiver===row.receiver && v.model_name===row.model_name && Number(v.order_qty)===qty && Number(v.sale_price)===price);
+        if(hit){ claimed.add(hit.id); plan.link.push({ rec:r, id:hit.id, meta }); }
+        else plan.ins.push({ rec:r, row, meta });
+      }
+    });
+  });
+  return plan;
+}
+const _PB_REV_SEL = 'id,year,sale_date,channel,order_no,receiver,model_name,item_type,order_qty,sale_price,unit_cost,shipping_fee';
+async function _pbRevLoad(dates, removed){
+  if(!_bdLoaded) await loadBackdata();
+  if(!_bdData.length) throw new Error('백데이터를 불러오지 못했습니다');   // 빈 백데이터로 판단하면 전부 '없는 상품'이 되므로 중단
+  const ds=[...new Set(dates)].filter(d=>d && d>=PB_REV_FROM);
+  const pbRows=[], revMap=new Map();
+  for(let i=0;i<ds.length;i+=60){
+    const part=ds.slice(i,i+60);
+    const got=await _pbFetch(q=>q.in('data->>date', part));
+    if(got===null) throw new Error('전화구매건을 불러오지 못했습니다');
+    pbRows.push(...got);
+  }
+  const want=new Set(ds);
+  for(const y of [...new Set(ds.map(d=>d.slice(0,4)))]){
+    const md=ds.filter(d=>d.startsWith(y)).map(d=>d.slice(5));
+    for(let from=0;;from+=1000){
+      const {data,error}=await sb.from('revenue').select(_PB_REV_SEL).eq('channel',PB_REV_CH).eq('year',Number(y)).in('sale_date',md).order('id').range(from,from+999);
+      if(error) throw error;
+      (data||[]).forEach(v=>revMap.set(v.id,v));
+      if(!data||data.length<1000) break;
+    }
+  }
+  const ids=pbRows.concat(removed||[]).map(r=>r.revId).filter(id=>id && !revMap.has(id));
+  for(let i=0;i<ids.length;i+=200){
+    const {data,error}=await sb.from('revenue').select(_PB_REV_SEL).eq('channel',PB_REV_CH).in('id',ids.slice(i,i+200));
+    if(error) throw error;
+    (data||[]).forEach(v=>revMap.set(v.id,v));
+  }
+  return _pbRevPlan(pbRows, [...revMap.values()], removed);
+}
+async function _pbRevApply(plan){
+  const marks=new Map();   // pb id → {revId,revSig,revKeep}
+  const years=new Set();
+  const out={ ins:0, upd:0, del:0, link:plan.link.length, fail:'' };
+  plan.link.forEach(x=>marks.set(x.rec.id,{ revId:x.id, ...x.meta }));
+  try{
+    const key=v=>JSON.stringify([v.year,v.sale_date,v.receiver,v.model_name,Number(v.order_qty),Number(v.sale_price)]);
+    for(let i=0;i<plan.ins.length;i+=100){
+      const chunk=plan.ins.slice(i,i+100);
+      const {data,error}=await sb.from('revenue').insert(chunk.map(x=>x.row)).select('id,year,sale_date,receiver,model_name,order_qty,sale_price');
+      if(error) throw error;
+      const q=new Map(); (data||[]).forEach(v=>{ const k=key(v); (q.get(k)||q.set(k,[]).get(k)).push(v.id); });
+      chunk.forEach(x=>{ years.add(x.row.year); const id=(q.get(key(x.row))||[]).shift(); if(id) marks.set(x.rec.id,{ revId:id, ...x.meta }); });
+      out.ins+=chunk.length;
+    }
+    for(const x of plan.upd){
+      const {error}=await sb.from('revenue').update(x.row).eq('id',x.id).eq('channel',PB_REV_CH);
+      if(error) throw error;
+      years.add(x.row.year); marks.set(x.rec.id,{ revId:x.id, ...x.meta }); out.upd++;
+    }
+    for(const x of plan.del){   // 이 기능이 연결해 둔 행만, id 하나씩 지우고 실제로 사라졌는지 확인
+      const {error}=await sb.from('revenue').delete().eq('id',x.id).eq('channel',PB_REV_CH).eq('order_no','1');
+      if(error) throw error;
+      const {data,error:e2}=await sb.from('revenue').select('id').eq('id',x.id);
+      if(e2) throw e2;
+      if(data&&data.length) throw new Error('통합에서 삭제되지 않았습니다(권한 확인 필요)');
+      out.del++; if(x.rec) marks.set(x.rec.id,{ revId:'', revSig:'', revKeep:'' });
+    }
+  }catch(e){ out.fail=e.message||String(e); console.warn('통합 반영 오류', e); }
+  // 중간에 실패해도 성공한 만큼은 연결을 기록(다음 반영 때 중복 방지)
+  if(marks.size){
+    const ids=[...marks.keys()];
+    for(let i=0;i<ids.length;i+=100){
+      const latest=await _pbFetchByIds(ids.slice(i,i+100));
+      if(!latest || !(await _pbUpsert(latest.map(r=>({ ...r, ...marks.get(r.id) }))))){ out.fail=out.fail||'연결 정보 저장 실패(다시 [통합 반영]을 누르면 맞춰집니다)'; break; }
+    }
+  }
+  if(out.ins||out.upd||out.del){
+    if(plan.upd.length) plan.upd.forEach(x=>years.add(x.row.year));
+    await _bumpRev();
+    if(_revLoaded){   // 통합 화면은 다음에 열 때 다시 불러온다
+      const ys=years.size?[...years]:[..._revYearsLoaded];
+      _revData=_revData.filter(r=>!ys.includes(r.year)); ys.forEach(y=>_revYearsLoaded.delete(y)); _revLoaded=false;
+    }
+  }
+  return out;
+}
+// 저장·업로드·삭제 뒤 자동 반영 — 순서대로 하나씩 실행
+let _pbRevChain = Promise.resolve();
+function pbRevAuto(dates, removed){
+  if(!(dates||[]).some(d=>d && d>=PB_REV_FROM)) return _pbRevChain;
+  _pbRevChain = _pbRevChain.then(async ()=>{
+    try{
+      const plan=await _pbRevLoad(dates, removed);
+      if(!(plan.ins.length||plan.upd.length||plan.del.length||plan.link.length)) return;
+      const res=await _pbRevApply(plan);
+      if(res.fail) toast('⚠️ 전화구매건은 저장됐지만 통합 반영에 실패했습니다: '+res.fail);
+      if(_pbLoaded) await pbReload();
+    }catch(e){ console.warn('통합 자동 반영 실패', e); toast('⚠️ 전화구매건은 저장됐지만 통합 반영에 실패했습니다. [통합 반영] 버튼으로 다시 시도해주세요.'); }
+  });
+  return _pbRevChain;
+}
+// [📋 통합 반영] 버튼 — 보고 있는 월을 미리보고 확인 후 반영
+async function pbRevOpen(){
+  if(!_pivCanEdit()){ toast('수정 권한이 없습니다.'); return; }
+  const ym=document.getElementById('pbMonth').value;
+  if(!ym){ toast('월을 선택하세요.'); return; }
+  const btn=document.getElementById('pbRevBtn'); btn.disabled=true;
+  try{
+    await _pbRevChain;
+    const rows=await _pbFetchMonth(ym);
+    if(rows===null) throw new Error('전화구매건을 불러오지 못했습니다');
+    const dates=rows.map(r=>r.date);
+    const plan=await _pbRevLoad(dates);
+    _pbRevShow(ym, plan, dates);
+  }catch(e){ toast('통합 반영 확인 실패: '+e.message); }
+  finally{ btn.disabled=false; }
+}
+function _pbRevShow(ym, plan, dates){
+  const n=plan.ins.length+plan.upd.length+plan.del.length+plan.link.length;
+  const skip=plan.skipped.slice().sort((a,b)=>(Number(b.rec.amount)||0)-(Number(a.rec.amount)||0));
+  const amt=plan.ins.reduce((t,x)=>t+x.row.sale_price,0);
+  const ov=document.createElement('div');
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:500;display:flex;align-items:center;justify-content:center;padding:16px;';
+  ov.innerHTML=`<div style="background:var(--bg);color:var(--tx);border-radius:14px;width:100%;max-width:640px;max-height:86vh;display:flex;flex-direction:column;padding:20px;">
+    <div style="font-size:16px;font-weight:700;margin-bottom:8px;">📋 ${_esc(ym)} 전화구매건 → 통합 반영</div>
+    <div style="font-size:13px;line-height:1.8;">새로 넣기 <b>${plan.ins.length}건</b> (${_pivNum(amt)}원) · 수정 <b>${plan.upd.length}건</b> · 삭제 <b>${plan.del.length}건</b> · 이미 반영 <b>${plan.same+plan.link.length}건</b><br>제외 <b>${skip.length}건</b>${plan.lost?` · 반영되지 않는 금액 <b>${_pivNum(plan.lost)}원</b>`:''}</div>
+    <div style="overflow-y:auto;overflow-x:hidden;margin-top:8px;border:1px solid var(--bd);border-radius:8px;min-height:0;">
+      <table style="width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px;">
+        <colgroup><col style="width:16%"><col style="width:46%"><col style="width:14%"><col style="width:24%"></colgroup>
+        <thead><tr>${['날짜','제외된 상품명','총금액','이유'].map(h=>`<th style="padding:5px 6px;text-align:left;border-bottom:1px solid var(--bd);">${h}</th>`).join('')}</tr></thead>
+        <tbody>${skip.map(s=>`<tr>${[s.rec.date.slice(5), s.rec.product||'', s.rec.amount?_pivNum(s.rec.amount):'', s.why].map(v=>`<td style="padding:4px 6px;border-bottom:1px solid var(--bd);overflow-wrap:anywhere;vertical-align:top;">${_esc(v)}</td>`).join('')}</tr>`).join('')}</tbody>
+      </table>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+      <button class="cs-mini-btn" data-a="close">닫기</button>
+      ${n?`<button class="cs-add-btn" data-a="go">${n}건 반영</button>`:''}
+    </div></div>`;
+  ov.querySelector('[data-a=close]').onclick=()=>ov.remove();
+  const go=ov.querySelector('[data-a=go]');
+  if(go) go.onclick=async ()=>{
+    go.disabled=true; go.textContent='반영 중…';
+    let res;
+    const run=_pbRevChain.then(async ()=>{ res=await _pbRevApply(await _pbRevLoad(dates)); });   // 최신 자료로 다시 계산
+    _pbRevChain=run.catch(()=>{});
+    try{ await run; }catch(e){ res={ fail:e.message }; }
+    ov.remove();
+    if(_pbLoaded) await pbReload();
+    alert(res.fail?('통합 반영 중 오류: '+res.fail):`통합 반영 완료 — 새로 ${res.ins}건, 수정 ${res.upd}건, 삭제 ${res.del}건`);
+  };
+  document.body.appendChild(ov);
 }
 
 // ── 우측하단 커스텀 알림 카드 (범용 헬퍼 — 세금계산서 발행 알림 등 다른 기능에서도 재사용) ──
