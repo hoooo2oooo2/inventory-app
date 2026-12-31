@@ -35,6 +35,8 @@ main{padding:18px 22px 40px;min-width:0}
 h1{font-size:20px}
 .desc{color:var(--tx2);font-size:13px}
 .btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.paysum{margin:0 auto 0 24px;padding:6px 16px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:13px;min-width:0}
+.paysum b{font-size:20px;margin-left:8px;white-space:nowrap}
 .btn{border:1px solid var(--line);background:var(--card);border-radius:7px;padding:6px 12px;font-size:13px;white-space:nowrap}
 .btn.pri{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:700}
 .tag{display:inline-block;border-radius:5px;padding:0 7px;font-size:12px;font-weight:700;white-space:nowrap;vertical-align:middle}
@@ -512,7 +514,7 @@ const PAGES=[['od','주문·발주'],['st','정산·분석'],['rt','반품'],['p
 const tag=t=>t==='out'?'<span class="tag t-out">위탁 주는 곳</span>':'<span class="tag t-in">위탁 받는 곳</span>';
 const st=s=>`<span class="tag ${s==='완료'?'t-ok':s==='주문완료'||s==='이체완료'?'t-out':'t-warn'}">${s}</span>`;
 const mlbl=m=>+m.slice(5)+'월';
-const head=(t,d,b='')=>`<div class="top"><div><h1>${t}</h1><div class="desc">${d}</div></div><div class="btns">${b}</div></div>`;
+const head=(t,d,b='',mid='')=>`<div class="top"><div><h1>${t}</h1><div class="desc">${d}</div></div>${mid}<div class="btns">${b}</div></div>`;
 const card=(l,v,s='',c='')=>`<div class="card stat ${c}"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
 const btn=(t,fn,c='')=>`<button class="btn ${c}" onclick="${fn}">${t}</button>`;
 const opts=(l,cur,all)=>(all!=null?`<option value="">${all}</option>`:'')+l.map(x=>{const [v,t]=Array.isArray(x)?x:[x,x];return `<option value="${E(v)}" ${String(v)===String(cur)?'selected':''}>${E(t)}</option>`}).join('');
@@ -592,6 +594,13 @@ function workBox(vid){
   return banner+`<div class="card wrap" style="margin-bottom:12px;max-width:1040px"><h3>${title}${creditTag}</h3>${rows||'<div class="desc">처리할 주문이 없습니다.</div>'}</div>`;
 }
 
+/* 제목 옆 합계: 처리할(발주 대기) 주문의 돈. 주문완료로 체크하면 빠지고, 남은 환불 차감액은 뺀다 */
+function paySum(vid){
+  const w=ordersOf(vid,null).filter(o=>statusOf(o)==='발주 대기'),all=sum(w,payBase),use=Math.min(creditOf(vid),all);
+  const label=typeOf(vid)==='out'?'입금받을 총액':vn(vid).name==='신광전기'?'현장 결제 총액':'총 입금액';
+  return `<div class="paysum"><span>${label}</span> <b>${won(all-use)}</b><div class="desc">처리할 주문 ${w.length}건${use?` · 환불 ${won(use)} 차감`:''}</div></div>`;
+}
+
 /* ---------- 페이지 ---------- */
 function billAlarm(){
   const d=new Date(),last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(),left=last-d.getDate();
@@ -665,7 +674,7 @@ od(){
   const v=pick?vn(pick):null,isIn=pick&&typeOf(pick)==='in';
   const waits=ordersOf(pick,null).filter(o=>statusOf(o)==='발주 대기').length;
   const acts=(isIn?btn('⬇ 업로드 양식',`downTemplate('${pick}')`):'')+btn('📤 엑셀 업로드',`openUpload('${pick||''}')`)+(v&&v.name==='비츠온'?btn('📄 발주서 만들기','openPO()'):'')+btn('＋ 주문 추가',`openForm('${pick||''}')`,'pri');
-  return head('주문·발주'+(v?` · ${E(v.name)} ${tag(typeOf(pick))}`:''),'줄을 누르면 상세가 열리고, 거기서 수정·삭제·반품 접수를 합니다.',acts)+(cur.v?'':chips())+(pick?workBox(pick):'')
+  return head('주문·발주'+(v?` · ${E(v.name)} ${tag(typeOf(pick))}`:''),'줄을 누르면 상세가 열리고, 거기서 수정·삭제·반품 접수를 합니다.',acts,pick?paySum(pick):'')+(cur.v?'':chips())+(pick?workBox(pick):'')
   +`<div class="filters">${monthSel()}<select onchange="F.st=this.value;redrawList()">${opts(['발주 대기','주문완료','반품'],F.st,'전체 상태')}</select>${!pick||isIn?`<select onchange="F.ch=this.value;redrawList()">${opts(CHS,F.ch,'전체 판매처')}</select>`:''}<input placeholder="고객·연락처·주소·상품 검색" value="${E(F.q)}" oninput="F.q=this.value;redrawList()"></div>
   ${waits?`<div class="banner">📌<div class="g"><b>아직 주문하지 않은 건 ${waits}건.</b> 업체에 주문했으면 상태 칸에 체크하세요.</div>${btn(F.st?'전체 보기':'발주 대기만 보기',"F.st=F.st?'':'발주 대기';month=F.st?'':NOW;render()")}</div>`:''}<div id="list">${listHtml()}</div>`;
 },
