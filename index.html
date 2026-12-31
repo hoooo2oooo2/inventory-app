@@ -35029,6 +35029,10 @@ async function parseChannelFile(file, channelName){
       const d=parseCellDate(r[map.dateCol]);
       if(d){ rowYear=d.getUTCFullYear(); rowDate=`${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`; }
     }
+    // 2026-07-01 이후 전화구매건은 '전화구매건 관리'에서 통합에 자동 반영되므로, 여기서 올리면 두 번 잡힌다(덮어쓰기는 연결까지 끊김) → 파일 전체 차단
+    if(channelName===PB_REV_CH && `${rowYear}-${rowDate}`>=PB_REV_FROM){
+      throw new Error(`${rowYear}-${rowDate} 주문이 있습니다. ${PB_REV_FROM} 이후 전화구매건은 '전화구매건 관리'에서 통합에 자동 반영되므로 여기서 올릴 수 없습니다(두 번 잡힘 방지).`);
+    }
     const modelRaw  = _s(r[map.modelName]);
     // 매칭: ss소장/코드없음 → 무조건 상품명 매칭(fallback 없음), 일반코드 → 코드 매칭
     const codeKey   = itemCode.toLowerCase();
