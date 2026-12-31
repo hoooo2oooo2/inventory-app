@@ -10216,7 +10216,7 @@ async function doLogin(e){
     const { data: profile, error: profErr } = await sb.from('app_profiles').select('username,name,is_master,perms').eq('user_id', authData.user.id).maybeSingle();
     if(profErr || !profile){
       err.style.display='block'; err.textContent='계정 권한 정보를 찾을 수 없습니다. 관리자에게 문의하세요.';
-      await sb.auth.signOut();
+      await sb.auth.signOut({ scope:'local' });
       return;
     }
     if(remember){ try{ localStorage.setItem('inv_remember_id', id); }catch{} }
@@ -10231,7 +10231,8 @@ async function doLogin(e){
 }
 
 async function logout(){
-  try{ await sb.auth.signOut(); }catch{}
+  // scope:'local' = 이 브라우저만 로그아웃 (기본값은 같은 계정의 모든 PC 로그인을 끊음)
+  try{ await sb.auth.signOut({ scope:'local' }); }catch{}
   try{ localStorage.removeItem('inv_remember_id'); }catch{}
   location.reload();
 }
@@ -13359,8 +13360,15 @@ async function mpDeleteAccount(username){
         queueMicrotask(()=>_revealApp(sess));
         return;
       }
-      // 세션은 있는데 프로필이 없으면(계정 삭제됨 등) 로그아웃 처리
-      await sb.auth.signOut();
+      // 조회 실패(통신 오류 등)는 로그아웃하지 않고 세션 유지 — 새로고침하면 다시 시도
+      if(error){
+        console.warn('계정 정보 조회 실패', error);
+        const el=document.getElementById('lgErr');
+        if(el){ el.style.display='block'; el.textContent='계정 정보를 불러오지 못했습니다. 네트워크를 확인하고 새로고침(F5)해 주세요.'; }
+        return;
+      }
+      // 조회는 됐는데 프로필이 없으면(계정 삭제됨 등) 이 브라우저만 로그아웃 처리
+      await sb.auth.signOut({ scope:'local' });
     }
   }catch(e){ console.warn('세션 복원 실패', e); }
   const f=document.getElementById('lgId'); if(f) f.focus();
