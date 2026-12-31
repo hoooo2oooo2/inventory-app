@@ -28,12 +28,13 @@ h1{font-size:20px}.desc{color:var(--tx2);font-size:13px}
 .btn{border:1px solid var(--line);background:var(--card);border-radius:7px;padding:6px 12px;font-size:13px;white-space:nowrap}
 .btn:hover{background:var(--hover)}.btn.pri{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:700}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
-.calc{display:grid;grid-template-columns:minmax(0,1fr) 150px 110px;gap:12px;margin-bottom:12px}
+.calc{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:12px;margin-bottom:12px}
 .calc label,.sim label{display:block;font-size:12px;color:var(--tx2);font-weight:600;margin-bottom:4px}
 .in{position:relative}.in input{width:100%;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:9px 12px;font-size:15px}
 .in.u input{padding-right:30px;text-align:right;font-weight:700}.in i{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-style:normal;color:var(--tx2);font-size:13px}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
 .stat .l,.stat .s{font-size:12px;color:var(--tx2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.stat .v{font-size:21px;font-weight:700}
+.slot{display:contents}.stat.fee{border-color:#2563eb}.stat.fee .l{color:var(--out);font-weight:700}.stat.fee .in{margin:2px 0}.stat.fee .in input{font-size:18px;padding:0 30px 0 10px;line-height:1.4;border-radius:6px}.stat.fee .in input:focus{outline:0;border-color:#2563eb;background:var(--out-bg)}
 button.stat{text-align:left;display:block;width:100%}button.stat:hover{border-color:#2563eb}.stat.on{border:2px solid #2563eb;padding:13px;background:var(--out-bg)}
 .stat .l{display:flex;justify-content:space-between;gap:6px}.stat .l em{font-style:normal;color:var(--out);font-weight:600}
 .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:13px}.bar .g{flex:1;min-width:120px;color:var(--tx2)}.bar b{color:var(--tx)}
@@ -68,7 +69,7 @@ input.sf.own{border-color:#2563eb;background:var(--out-bg);font-weight:700}
 .lnk{border:0;background:none;color:var(--out);text-decoration:underline;font-size:12px}
 .foot{display:flex;justify-content:flex-end;gap:6px;margin-top:14px}
 @media(max-width:1000px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:820px){.c-ship,.c-cost{display:none}.calc{grid-template-columns:1fr 1fr}.calc>div:first-child{grid-column:1/-1}}
+@media(max-width:820px){.c-ship,.c-cost{display:none}}
 /* 좁은 창: 칸 폭을 줄여 제품명 칸을 확보하고, 더 좁으면 왼쪽 메뉴를 위로 올린다 */
 @media(max-width:1240px){.app{grid-template-columns:168px minmax(0,1fr)}main{padding:14px 14px 90px}table{font-size:12.5px}th,td{padding-left:4px;padding-right:4px}input.sf{padding:3px 4px;font-size:12.5px}
 th:nth-child(3){width:76px!important}th:nth-child(4){width:98px!important}th:nth-child(5),th:nth-child(7),th:nth-child(8),th:nth-child(10){width:66px!important}th:nth-child(6){width:54px!important}th:nth-child(9){width:50px!important}th:nth-child(11){width:54px!important}}
@@ -81,10 +82,9 @@ th:nth-child(3){width:76px!important}th:nth-child(4){width:98px!important}th:nth
   <div id="warn"></div>
   <div class="card calc">
     <div><label for="q">상품번호 또는 제품명</label><div class="in"><input id="q" placeholder="예: 상품번호, 제품명 일부 (띄어쓰기로 여러 단어)" autocomplete="off"></div></div>
-    <div><label for="fee">예상 수수료</label><div class="in u"><input id="fee" inputmode="decimal" placeholder="0" autocomplete="off"><i>%</i></div></div>
     <div><label for="qty">주문 수량</label><div class="in u"><input id="qty" inputmode="numeric" value="1" autocomplete="off"><i>개</i></div></div>
   </div>
-  <div class="stats" id="stats"></div>
+  <div class="stats" id="stats"><div class="slot" id="st1"></div><div class="card stat fee"><label class="l" for="fee">예상 수수료</label><div class="in u"><input id="fee" inputmode="decimal" placeholder="0" autocomplete="off"><i>%</i></div><div class="s">모든 상품에 적용됩니다</div></div><div class="slot" id="st2"></div></div>
   <div class="bar" id="bar"></div>
   <div class="card tbl" id="list"><div class="empty">불러오는 중…</div></div>
   <div class="note">수수료 = 판매가 × 수수료율 · 마진 = 판매가 − 수수료 − 매입가 − 배송비 · 마진율 = 마진 ÷ (판매가 − 수수료), 매출관리와 같은 기준입니다. 광고비는 빼지 않았습니다.<br>
@@ -129,8 +129,8 @@ function groupsOf(rows){
 }
 /* 카드별 정렬 단계(누를 때마다 다음 단계, 끝나면 원래대로). 모두 마진율 기준
    plus: 마진율 0 이상만 / 아니면 손해(마이너스)만, desc: 마진율 큰 값부터 */
-const SORT={ph:{plus:1,desc:1,t:'플러스 마진율 높은 순'},pl:{plus:1,desc:0,t:'플러스 마진율 낮은 순'},nh:{plus:0,desc:0,t:'마이너스 마진율 높은 순(손해율 큰 것부터)'},nl:{plus:0,desc:1,t:'마이너스 마진율 낮은 순(손해율 작은 것부터)'},ls:{plus:0,desc:0,t:'손해 마진율 높은 순'}};
-const STEP={hi:['ph','pl'],lo:['nh','nl'],loss:['ls']};
+const SORT={ph:{plus:1,desc:1,t:'플러스 마진율 높은 순'},pl:{plus:1,desc:0,t:'플러스 마진율 낮은 순'},ls:{plus:0,desc:0,t:'손해 마진율 높은 순'}};
+const STEP={hi:['ph','pl'],loss:['ls']};
 /* 지금 정렬에 해당하는 줄만. all이면 해당하지 않는 줄도 뒤에 붙인다(엑셀용) */
 function sorted(rows,all){
   const o=SORT[srt],d=o.desc?-1:1,by=(x,y)=>(x.m-y.m)*d||y.a.qty-x.a.qty,xs=rows.map(a=>({a,m:calc(a).mr})),hit=x=>x.m!=null&&(o.plus?x.m>=0:x.m<0);
@@ -145,7 +145,7 @@ function draw(){
   if(!D)return;stale=false;side();
   const found=filter(),rows=srt?sorted(found):found;view=[];let body='',seen=0,all=rows.length;
   if(!rows.length&&found.length){$('#list').innerHTML=`<div class="empty"><b>${!found.some(a=>calc(a).mr!=null)?none(found):SORT[srt].plus?'마진이 남는 상품이 없습니다':'손해 나는 상품이 없습니다'}</b>표 위의 '원래대로'를 누르면 전체 목록으로 돌아갑니다.</div>`;nums(found);marks(rows);return}
-  if(!rows.length){$('#stats').innerHTML='';bar(rows);$('#list').innerHTML=`<div class="empty"><b>${D.items.length?'찾는 상품이 없습니다':'판매 내역이 없습니다'}</b>최근 ${days}일 안에 팔린 상품만 나옵니다. 왼쪽에서 판매 기간을 늘리거나 판매처를 전체로 바꿔 보세요.</div>`;return}
+  if(!rows.length){cards('','');bar(rows);$('#list').innerHTML=`<div class="empty"><b>${D.items.length?'찾는 상품이 없습니다':'판매 내역이 없습니다'}</b>최근 ${days}일 안에 팔린 상품만 나옵니다. 왼쪽에서 판매 기간을 늘리거나 판매처를 전체로 바꿔 보세요.</div>`;return}
   if(srt){
     view=rows.slice(0,limit);seen=view.length;
     body='<tbody>'+view.map(a=>line(a,`<td class="ck"><input type="checkbox" data-pk aria-label="${E(a.name+' '+a.no)} 선택"></td><td class="nm"><b>${E(a.name)}</b><div>${E(a.type)}</div></td>`)).join('')+'</tbody>';
@@ -189,14 +189,16 @@ function nums(rows){
     if(document.activeElement!==i)i.value=own[a.k]!=null?own[a.k]:'';
   });
   rows=rows||filter();
-  const cs=rows.map(a=>({a,m:calc(a)})),ok=cs.filter(x=>x.m.mr!=null).sort((x,y)=>y.m.mr-x.m.mr),best=ok[0],worst=ok[ok.length-1],loss=ok.filter(x=>x.m.margin<0).length;
+  const cs=rows.map(a=>({a,m:calc(a)})),ok=cs.filter(x=>x.m.mr!=null).sort((x,y)=>y.m.mr-x.m.mr),best=ok[0],loss=ok.filter(x=>x.m.margin<0).length;
   const who=x=>x?`${won(x.m.margin)} · ${x.a.ch} ${x.a.no}`:none(rows),nos=new Set(rows.map(a=>a.ch+'|'+a.no)).size;
-  const NEXT={hi:['높은 순 ↓','낮은 순 ↑','원래대로'],lo:['손해율 큰 순 ↓','손해율 작은 순 ↑','원래대로'],loss:['손해율 큰 순 ↓','원래대로']};
+  const NEXT={hi:['높은 순 ↓','낮은 순 ↑','원래대로'],loss:['손해율 큰 순 ↓','원래대로']};
   const st=(l,v,s,c='',k='')=>{const n=k?STEP[k].indexOf(srt)+1:0,g=k?'button':'div';return `<${g} class="card stat ${n?'on':''}"${k?` data-s="${k}" aria-pressed="${n>0}"`:''}><div class="l">${l}${k?`<em>${NEXT[k][n]}</em>`:''}</div><div class="v ${c}">${v}</div><div class="s" title="${E(s)}">${E(s)}</div></${g}>`};
-  $('#stats').innerHTML=st('조회된 상품번호',N(nos)+'개',`제품 ${N(new Set(rows.map(a=>a.name)).size)}종`)+
-    st('가장 높은 마진율',best?pct(best.m.mr):'—',who(best),best?cls(best.m.mr):'','hi')+st('가장 낮은 마진율',worst?pct(worst.m.mr):'—',who(worst),worst?cls(worst.m.mr):'','lo')+
-    st('손해 나는 상품',ok.length?N(loss)+'건':'—',ok.length?`마진을 계산한 ${N(ok.length)}건 중`:none(rows),loss?'neg':'','loss');
+  cards(st('조회된 상품번호',N(nos)+'개',`제품 ${N(new Set(rows.map(a=>a.name)).size)}종`)+
+    st('가장 높은 마진율',best?pct(best.m.mr):'—',who(best),best?cls(best.m.mr):'','hi'),
+    st('손해 나는 상품',ok.length?N(loss)+'건':'—',ok.length?`마진을 계산한 ${N(ok.length)}건 중`:none(rows),loss?'neg':'','loss'));
 }
+/* 수수료 입력 카드는 그대로 두고(입력 중 커서 유지) 양옆 카드만 바꾼다 */
+const cards=(a,b)=>{$('#st1').innerHTML=a;$('#st2').innerHTML=b};
 function openSim(k){
   const a=D.items.find(x=>x.k===k);if(!a)return;const m=calc(a);
   const f=(id,l,v,u)=>`<div><label for="${id}">${l}</label><div class="in u"><input id="${id}" inputmode="decimal" value="${v==null?'':v}" autocomplete="off"><i>${u}</i></div></div>`;
@@ -231,24 +233,24 @@ async function excel(btn){
     const put=(r,c,x,s={},z)=>{const f=x&&x.f,v=f?x.v:x;ws[col(c)+(r+1)]={...(f?{f}:{}),v:v==null?'':v,t:typeof v==='number'?'n':'s',s:{font:{name:F,sz:10,color:{rgb:'1F2328'},...(s.font||{})},alignment:{vertical:'center',...(s.al||{})},...(s.fill?{fill:{patternType:'solid',fgColor:{rgb:s.fill}}}:{}),...(s.bd?{border:s.bd}:{}),...(z?{numFmt:z}:{})}};if(z)ws[col(c)+(r+1)].z=z};
     const span=(r,c1,c2,v,s,z)=>{for(let c=c1;c<=c2;c++)put(r,c,c===c1?v:'',s,z);if(c2>c1)mg.push({s:{r,c:c1},e:{r,c:c2}})};
     const W='#,##0;-#,##0',P='0.0%;-0.0%';
-    const ms=items.map(a=>({a,m:calc(a)})),ok=gs.flatMap(g=>g.rows).map(a=>({a,m:calc(a)})).filter(x=>x.m.mr!=null),best=ok.reduce((q,x)=>!q||x.m.mr>q.m.mr?x:q,null),low=ok.reduce((q,x)=>!q||x.m.mr<q.m.mr?x:q,null);
+    const ms=items.map(a=>({a,m:calc(a)})),ok=gs.flatMap(g=>g.rows).map(a=>({a,m:calc(a)})).filter(x=>x.m.mr!=null),best=ok.reduce((q,x)=>!q||x.m.mr>q.m.mr?x:q,null),mine=ms.filter(x=>own[x.a.k]!=null).length;
     const end=8+ms.length,A=c=>`$${c}$9:$${c}$${end}`,q2=x=>'"'+String(x).replace(/"/g,'""')+'"';   // 표 범위(9행부터)
     const rates=[...new Set(ms.map(x=>x.m.rate))],nets=ok.reduce((s,x)=>s+x.m.total-x.m.f,0),avg=ok.length&&nets>0?ok.reduce((s,x)=>s+x.m.margin,0)/nets:null,loss=ok.filter(x=>x.m.margin<0).length;
     const d=new Date(),p2=n=>String(n).padStart(2,'0'),day=d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
     span(0,0,L-1,'수수료 · 마진 보고서',{font:{sz:18,bold:true,color:{rgb:'1F3A5F'}}});hs[0]=34;
     const h1=`작성일 ${day}   |   `+(ch?`판매처 ${ch}   |   `:'')+'예상 수수료 ',h2=`   |   주문 수량 ${N(qty)}개 기준   |   판매 데이터 ${D.cut} ~ ${D.last}${srt?`   |   ${SORT[srt].t}`:''}`;
     span(1,0,L-1,{f:`${q2(h1)}&IF(MIN(${A('G')})=MAX(${A('G')}),ROUND(MIN(${A('G')})*100,2)&"%","상품별 적용")&${q2(h2)}`,v:h1+(rates.length===1?rates[0]+'%':'상품별 적용')+h2},{font:{color:{rgb:'6B7078'}},bd:{bottom:mid}});
-    span(2,0,L-1,'판매가 · 수수료율 · 매입가 · 배송비를 고치면 수수료 · 마진 · 마진율과 아래 요약이 자동으로 다시 계산됩니다.',{font:{sz:8,color:{rgb:'8A919C'}}});hs[1]=22;hs[2]=19;
+    span(2,0,L-1,'노란 칸의 수수료율을 바꾸면 모든 줄에 적용됩니다. 판매가 · 매입가 · 배송비나 한 줄의 수수료율만 고쳐도 자동으로 다시 계산됩니다.',{font:{sz:8,color:{rgb:'8A919C'}}});hs[1]=22;hs[2]=19;
     // 값이 잘리지 않게: 가장 긴 값에 맞춰 칸 폭을 정하고, 긴 글은 줄바꿈한 만큼 행을 높인다(글자 폭은 한글 2·영문 1)
     const hw=t=>[...String(t)].reduce((q,x)=>q+(x.charCodeAt(0)>255?2:1),0),lines=(t,w)=>{let n=1,u=0;String(t).split(/(?<=\s)/).forEach(x=>{const k=hw(x);if(u&&u+k>w){n++;u=0}n+=Math.ceil(k/w)-1;u=k>w?k%w||w:u+k});return n};
     const wide=(f,lo,hi=99)=>Math.min(hi,Math.max(lo,ms.reduce((q,x)=>Math.max(q,hw(f(x))),0)+3)),nw=v=>v==null?'-':N(v);
     const cw=[wide(()=>gs.length,5),wide(x=>x.a.name,36,44),wide(x=>x.a.type,12,18),wide(x=>x.a.ch,13,20),wide(x=>x.a.no,16,24),wide(x=>nw(x.m.total),11),wide(x=>x.m.rate+'.00%',9),wide(x=>nw(x.m.f),10),wide(x=>nw(x.m.cost),11),wide(x=>nw(x.m.ship),9),wide(x=>nw(x.m.margin)+' ',11),wide(x=>pct(x.m.mr)+'.0',9)];
     // 요약 5칸
-    const box=[[0,1,'선택 제품 / 상품번호',`${N(new Set(items.map(a=>a.name)).size)}개 / ${N(new Set(items.map(a=>a.ch+'|'+a.no)).size)}개`,'','1F2328'],[2,3,'평균 마진율',{f:`IFERROR(SUMPRODUCT(--ISNUMBER(${A('L')}),${A('K')})/SUMPRODUCT(--ISNUMBER(${A('L')}),${A('F')}-${A('H')}),"-")`,v:avg==null?'-':avg},P,'1F2328'],[4,6,'가장 높은 마진율',{f:`IF(COUNT(${A('L')})>0,MAX(${A('L')}),"-")`,v:best?best.m.mr/100:'-'},P,best&&best.m.mr<0?'C62828':'157F3C'],[7,9,'가장 낮은 마진율',{f:`IF(COUNT(${A('L')})>0,MIN(${A('L')}),"-")`,v:low?low.m.mr/100:'-'},P,low&&low.m.mr<0?'C62828':'1F2328'],[10,11,'손해 나는 상품',{f:`COUNTIF(${A('L')},"<0")`,v:loss},'#,##0"건"',loss?'C62828':'1F2328']];
-    const sub=['',"마진 ÷ (판매가 − 수수료)",best?won(best.m.margin)+' · '+best.a.ch+' '+best.a.no:'',low?won(low.m.margin)+' · '+low.a.ch+' '+low.a.no:'',`마진을 계산한 ${N(ok.length)}건 중`];
-    const who=k=>{const at=`MATCH(${k},${A('L')},0)`,ix=c=>`INDEX(${A(c)},${at})`;return `IFERROR(TEXT(${ix('K')},"#,##0")&"원 · "&${ix('D')}&" "&${ix('E')},"")`},fx=['','',who('$E$5'),who('$H$5'),`"마진을 계산한 "&TEXT(COUNT(${A('L')}),"#,##0")&"건 중"`];
+    const box=[[0,1,'선택 제품 / 상품번호',`${N(new Set(items.map(a=>a.name)).size)}개 / ${N(new Set(items.map(a=>a.ch+'|'+a.no)).size)}개`,'','1F2328'],[2,3,'평균 마진율',{f:`IFERROR(SUMPRODUCT(--ISNUMBER(${A('L')}),${A('K')})/SUMPRODUCT(--ISNUMBER(${A('L')}),${A('F')}-${A('H')}),"-")`,v:avg==null?'-':avg},P,'1F2328'],[4,6,'가장 높은 마진율',{f:`IF(COUNT(${A('L')})>0,MAX(${A('L')}),"-")`,v:best?best.m.mr/100:'-'},P,best&&best.m.mr<0?'C62828':'157F3C'],[7,9,'수수료율 (입력)',fee==null?'':fee/100,'0.0#%','1D4ED8'],[10,11,'손해 나는 상품',{f:`COUNTIF(${A('L')},"<0")`,v:loss},'#,##0"건"',loss?'C62828':'1F2328']];
+    const sub=['',"마진 ÷ (판매가 − 수수료)",best?won(best.m.margin)+' · '+best.a.ch+' '+best.a.no:'',mine?`파란 글씨 ${N(mine)}줄은 따로 정한 값이라 그대로`:'숫자를 바꾸면 모든 줄에 적용',`마진을 계산한 ${N(ok.length)}건 중`];
+    const who=k=>{const at=`MATCH(${k},${A('L')},0)`,ix=c=>`INDEX(${A(c)},${at})`;return `IFERROR(TEXT(${ix('K')},"#,##0")&"원 · "&${ix('D')}&" "&${ix('E')},"")`},fx=['','',who('$E$5'),'',`"마진을 계산한 "&TEXT(COUNT(${A('L')}),"#,##0")&"건 중"`];
     box.forEach(([a,b,l,v,z,c],i)=>{const e=(r,x)=>({top:r===3?thin:undefined,bottom:r===5?thin:undefined,left:x===a?thin:undefined,right:x===b?thin:undefined});
-      [[3,l,{sz:9,color:{rgb:'6B7078'}}],[4,v,{sz:14,bold:true,color:{rgb:c}}],[5,sub[i],{sz:8,color:{rgb:'8A919C'}}]].forEach(([r,val2,font])=>{if(r===5&&fx[i])val2={f:fx[i],v:val2};for(let x=a;x<=b;x++)put(r,x,x===a?val2:'',{font,fill:'F5F8FC',al:{horizontal:'center',wrapText:r===5},bd:e(r,x)},r===4&&z?z:undefined);mg.push({s:{r,c:a},e:{r,c:b}})})});
+      [[3,l,{sz:9,color:{rgb:'6B7078'}}],[4,v,{sz:14,bold:true,color:{rgb:c}}],[5,sub[i],{sz:8,color:{rgb:'8A919C'}}]].forEach(([r,val2,font])=>{if(r===5&&fx[i])val2={f:fx[i],v:val2};for(let x=a;x<=b;x++)put(r,x,x===a?val2:'',{font,fill:i===3&&r===4?'FFF7D6':'F5F8FC',al:{horizontal:'center',wrapText:r===5},bd:e(r,x)},r===4&&z?z:undefined);mg.push({s:{r,c:a},e:{r,c:b}})})});
     hs[3]=20;hs[4]=27;hs[5]=6+12*Math.max(...box.map(([a,b],i)=>lines(sub[i],cw.slice(a,b+1).reduce((q,x)=>q+x,0))));hs[6]=10;
     ['No','제품','구분','판매처','상품번호','판매가','수수료율','수수료','매입가','배송비','마진','마진율'].forEach((h,c)=>put(7,c,h,{font:{bold:true,color:{rgb:'FFFFFF'}},fill:'1F3A5F',al:c>4?{horizontal:'right',indent:1}:{horizontal:'center'}}));hs[7]=25;
     let r=8;
@@ -256,7 +258,7 @@ async function excel(btn){
       g.rows.forEach((a,i)=>{const m=calc(a),s=sim[a.k]||{},fill=gi%2?'F8FAFC':undefined,bd={bottom:i===n-1&&!srt?{style:'thin',color:{rgb:'AEB8C4'}}:thin},E1=v=>v?{color:{rgb:'2563EB'}}:{};
         const c=(x,v,o={},z)=>put(r,x,v,{fill,bd,...o},z),R={horizontal:'right',indent:1},K={horizontal:'center'};
         c(0,i?'':gi+1,{al:K});c(1,i?'':a.name,{al:{wrapText:true},font:{bold:true}});c(2,i?'':a.type,{al:{...K,wrapText:true}});c(3,a.ch,{al:{...K,wrapText:true}});c(4,a.no,{al:{...K,wrapText:true}});
-        c(5,m.total,{al:R,font:E1(s.price!=null)},W);c(6,m.rate/100,{al:R,font:E1(own[a.k]!=null)},'0.0#%');const y=r+1;c(7,{f:`ROUND(F${y}*G${y},0)`,v:m.f},{al:R},W);c(8,m.known?m.cost:'없음',{al:R,font:E1(s.cost!=null)},m.known?W:undefined);c(9,m.ship,{al:R,font:E1(s.ship!=null)},W);
+        c(5,m.total,{al:R,font:E1(s.price!=null)},W);c(6,own[a.k]!=null?m.rate/100:{f:'$H$5',v:m.rate/100},{al:R,font:E1(own[a.k]!=null)},'0.0#%');const y=r+1;c(7,{f:`ROUND(F${y}*G${y},0)`,v:m.f},{al:R},W);c(8,m.known?m.cost:'없음',{al:R,font:E1(s.cost!=null)},m.known?W:undefined);c(9,m.ship,{al:R,font:E1(s.ship!=null)},W);
         const mc={bold:true,color:{rgb:m.margin==null?'8A919C':m.margin<0?'C62828':'157F3C'}};c(10,{f:`IF(ISNUMBER(I${y}),ROUND(F${y}-H${y}-I${y}-J${y},0),"-")`,v:m.margin==null?'-':m.margin},{al:R,font:mc},W);c(11,{f:`IF(AND(ISNUMBER(K${y}),F${y}-H${y}>0),K${y}/(F${y}-H${y}),"-")`,v:m.mr==null?'-':m.mr/100},{al:R,font:mc},P);
         hs[r]=Math.max(21,6+15*Math.max(lines(a.ch,cw[3]-2),lines(a.no,cw[4]-2)));r++});
       const need=6+15*Math.max(lines(g.name,cw[1]-4),lines(g.type,cw[2]-2)),has=hs.slice(r0,r).reduce((q,x)=>q+x,0);if(need>has)for(let y=r0;y<r;y++)hs[y]+=Math.ceil((need-has)/n);
@@ -275,7 +277,7 @@ async function excel(btn){
     sx=/<sheetPr[^>]*\/>/.test(sx)?sx.replace(/<sheetPr([^>]*)\/>/,'<sheetPr$1><pageSetUpPr fitToPage="1"/></sheetPr>'):/<sheetPr/.test(sx)?sx:sx.replace(/(<worksheet[^>]*>)/,'$1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
     if(!/<pageSetup/.test(sx))sx=sx.replace(/(<pageMargins[^>]*\/>)/,'$1<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>');
     let pr=0;const cf=(ref,rules)=>`<conditionalFormatting sqref="${ref}">${rules.map(([f,d])=>`<cfRule type="expression" dxfId="${d}" priority="${++pr}"><formula>${f.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</formula></cfRule>`).join('')}</conditionalFormatting>`;
-    const cfs=cf(`K9:L${end}`,[['AND(ISNUMBER(K9),K9<0)',0],['ISNUMBER(K9)',1],['ISTEXT(K9)',2]])+cf('E5',[['AND(ISNUMBER($E$5),$E$5<0)',0],['ISNUMBER($E$5)',1]])+cf('H5',[['AND(ISNUMBER($H$5),$H$5<0)',0],['ISNUMBER($H$5)',3]])+cf('K5',[['$K$5>0',0],['$K$5=0',3]]);
+    const cfs=cf(`K9:L${end}`,[['AND(ISNUMBER(K9),K9<0)',0],['ISNUMBER(K9)',1],['ISTEXT(K9)',2]])+cf('E5',[['AND(ISNUMBER($E$5),$E$5<0)',0],['ISNUMBER($E$5)',1]])+cf('K5',[['$K$5>0',0],['$K$5=0',3]]);
     sx=sx.replace('</mergeCells>',()=>'</mergeCells>'+cfs);
     const sp='xl/styles.xml',dx='<dxfs count="4">'+['C62828','157F3C','8A919C','1F2328'].map(x=>`<dxf><font><color rgb="FF${x}"/></font></dxf>`).join('')+'</dxfs>';zip.file(sp,(await zip.file(sp).async('string')).replace(/<dxfs[^>]*?(\/>|>[\s\S]*?<\/dxfs>)/,dx));
     // 열 때 한 번 다시 계산
@@ -294,7 +296,7 @@ async function load(force){
     const ks=new Set(d.items.map(a=>a.k));pick=new Set([...pick].filter(k=>ks.has(k)));
     $('#sub').textContent=`매출관리 상품번호 분석 데이터 · ${d.cut} 이후 판매분${d.last?` · 마지막 판매일 ${d.last}`:''}`;
     $('#warn').innerHTML=d.warn.length?`<div class="banner">${d.warn.map(E).join('<br>')}</div>`:'';draw();
-  }catch(e){if(t!==tok)return;D=null;$('#stats').innerHTML='';$('#bar').innerHTML='';$('#sub').textContent='불러오지 못했습니다';$('#list').innerHTML=`<div class="empty"><b>${E(e.message||'데이터를 읽지 못했습니다.')}</b>새로고침을 눌러 다시 시도해 주세요.</div>`}
+  }catch(e){if(t!==tok)return;D=null;cards('','');$('#bar').innerHTML='';$('#sub').textContent='불러오지 못했습니다';$('#list').innerHTML=`<div class="empty"><b>${E(e.message||'데이터를 읽지 못했습니다.')}</b>새로고침을 눌러 다시 시도해 주세요.</div>`}
   finally{if(t===tok)$('#reload').disabled=false}
 }
 let dt,rt;const recalc=()=>{clearTimeout(rt);const go=()=>{if(D)srt?draw():view.length&&nums()};if(view.length>300)rt=setTimeout(go,200);else go()};
