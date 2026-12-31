@@ -776,6 +776,7 @@ select{cursor:pointer;}
   <div class="page-hd">
     <div class="page-title">연월차 관리 <span>직원 연차 현황 및 사용 내역</span></div>
     <div style="display:flex;gap:8px;align-items:center">
+      <button class="btn btn-ghost btn-sm" id="leaveExportBtn" onclick="exportLeaveExcel()">📤 내보내기</button>
       <button class="btn btn-ghost btn-sm" onclick="downloadLeaveTemplate()">📋 양식 다운로드</button>
       <button class="btn btn-ghost btn-sm" onclick="document.getElementById('leaveExcelInput').click()">📥 엑셀 업로드</button>
       <input type="file" id="leaveExcelInput" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleLeaveExcelUpload(event)">
@@ -2156,6 +2157,39 @@ function downloadLeaveTemplate(){
   XLSX.writeFile(wb, '연월차관리_양식.xlsx');
   toast('📋 양식이 다운로드됐습니다');
 }
+
+// ── 연월차 내보내기: 직원정보 + 연차사용내역 (읽기만 함) ──
+//  개인정보가 있어 인사관리 '수정' 권한 + 확인창 필수. 연락처·생년월일은 화면의 마스킹 상태를 그대로 따른다.
+function _leaveCanExport(){
+  try{ return window.parent!==window && window.parent._permOf('coupangad')==='edit'; }catch(e){ return false; }
+}
+function exportLeaveExcel(){
+  if(!_leaveCanExport()){ toast('⚠️ 인사관리 수정 권한이 있는 계정만 내보낼 수 있습니다'); return; }
+  if(!employees.length){ toast('⚠️ 내보낼 직원 데이터가 없습니다'); return; }
+  if(!confirm(`연월차 내용을 엑셀로 내려받을까요?\n직원 ${employees.length}명 · 연락처와 생년월일은 ${_leaveUnmasked?'전체가 표시됩니다':'가려서 저장됩니다'}.`)) return;
+  if(!_leaveCanExport()) return;
+  const emps=[['이름','연락처','생년월일','입사일자','연차수량','근속연수','사용연차','잔여연차']];
+  employees.forEach(e=>{
+    const used=getUsedLeave(e.id);
+    emps.push([e.name, e.phone?maskPhone(e.phone):'', e.birth?maskBirth(e.birth):'', normalizeToISO(e.joinDate), e.totalLeave,
+      calcTenure(e.joinDate), fmtLeaveDisplay(used,0,'_calc'), fmtLeaveDisplay(Math.max(0,e.totalLeave-used),0,'_calc')]);
+  });
+  const recs=[['이름','날짜','일수','시간','사유']];
+  [...leaveRecords].sort((a,b)=>String(b.date).localeCompare(String(a.date))).forEach(r=>{
+    const e=employees.find(x=>x.id===r.empId); if(!e) return;
+    const byHour=r.unit==='hour';
+    recs.push([e.name, normalizeToISO(r.date), byHour?'':(r.days||0), byHour?(r.hours||0):'', r.reason||'']);
+  });
+  const wb=XLSX.utils.book_new();
+  const ws1=XLSX.utils.aoa_to_sheet(emps); ws1['!cols']=[12,16,14,14,10,10,12,12].map(wch=>({wch}));
+  const ws2=XLSX.utils.aoa_to_sheet(recs); ws2['!cols']=[12,14,8,8,30].map(wch=>({wch}));
+  XLSX.utils.book_append_sheet(wb, ws1, '직원정보');
+  XLSX.utils.book_append_sheet(wb, ws2, '연차사용내역');
+  const d=new Date(), p=n=>String(n).padStart(2,'0');
+  XLSX.writeFile(wb, `연월차관리_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}.xlsx`);
+  toast(`📤 직원 ${emps.length-1}명, 연차 내역 ${recs.length-1}건을 내려받았습니다`);
+}
+if(!_leaveCanExport()){ const b=document.getElementById('leaveExportBtn'); if(b) b.style.display='none'; }
 
 function toggleLeaveGuide(){
   const g=document.getElementById('leaveGuide');
