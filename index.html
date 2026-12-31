@@ -45843,7 +45843,7 @@ function pbInit(){
     pbBindDrop();
   }
   const canEdit = _pivCanEdit();
-  ['pbUploadBtn','pbAddBtn','pbRevBtn'].forEach(id=>{ const b=document.getElementById(id); if(b) b.style.display = canEdit ? '' : 'none'; });
+  ['pbDownloadBtn','pbUploadBtn','pbAddBtn','pbRevBtn'].forEach(id=>{ const b=document.getElementById(id); if(b) b.style.display = canEdit ? '' : 'none'; });
   if(!_pbLoaded) pbReload(); else pbRender();
   setTimeout(_pbFitCols,0);
 }
@@ -46084,8 +46084,13 @@ function _pbSheet(X, rows){
   });
   return ws;
 }
+// 고객 이름·연락처·주소가 담긴 파일이라: 전화구매건 화면에서, 수정 권한 계정이, 확인창에 동의했을 때만 만든다
+function _pbDlAllowed(){
+  return _pivCanEdit() && currentPage==='phoneorder' && !!document.getElementById('pivTab-order')?.classList.contains('active');
+}
 async function pbDownloadExcel(){
   if(_pbDlBusy) return;
+  if(!_pbDlAllowed()){ toast('전화구매건 수정 권한이 있는 계정만 다운로드할 수 있습니다.'); return; }
   const X = window.XLSXStyle || window.XLSX;
   if(!X){ toast('엑셀 기능을 불러오는 중입니다. 잠시 후 다시 눌러주세요.'); return; }
   const ym = document.getElementById('pbMonth').value || _pivToday().slice(0,7);
@@ -46099,6 +46104,8 @@ async function pbDownloadExcel(){
     const top = [...byId.values()].filter(r=>_pbIsPending(r) && _pbMatch(r,q)).sort(_pbSort);
     const deals = m.filter(r=>!_pbIsPending(r) && _pbMatch(r,q) && (!day || r.date===day)).sort(_pbSort);
     if(!top.length && !deals.length){ toast('다운로드할 건이 없습니다.'); return; }
+    if(!_pbDlAllowed()) return;   // 조회하는 사이에 다른 메뉴로 옮겼으면 받지 않음
+    if(!confirm(`전화구매건 엑셀을 다운로드할까요?\n\n거래건 ${deals.length}건 · 미입금건 ${top.length}건\n고객 이름·연락처·주소가 들어 있는 파일입니다.`)) return;
     const wb = X.utils.book_new();
     X.utils.book_append_sheet(wb, _pbSheet(X, deals), '거래건');
     X.utils.book_append_sheet(wb, _pbSheet(X, top), '미입금건 관리');
