@@ -894,11 +894,11 @@ select{cursor:pointer;}
     <div class="table-top">
       <span class="table-top-title">연차 사용 내역</span>
       <div style="display:flex;gap:8px">
-        <select id="leaveFilterYear" onchange="leaveYear=this.value;renderLeaveTable()" style="height:28px;font-size:12px;padding:0 8px;border:1px solid var(--border2);border-radius:7px;outline:none;font-family:'Pretendard',sans-serif;background:var(--white)"></select>
+        <select id="leaveFilterYear" onchange="leaveYear=this.value;renderEmployeeList();renderLeaveTable()" style="height:28px;font-size:12px;padding:0 8px;border:1px solid var(--border2);border-radius:7px;outline:none;font-family:'Pretendard',sans-serif;background:var(--white)"></select>
         <select id="leaveFilterEmp" onchange="renderLeaveTable()" style="height:28px;font-size:12px;padding:0 8px;border:1px solid var(--border2);border-radius:7px;outline:none;font-family:'Pretendard',sans-serif;background:var(--white)">
           <option value="">전체 직원</option>
         </select>
-        <button class="btn btn-ghost btn-sm" onclick="document.getElementById('leaveFilterEmp').value='';leaveYear=String(new Date().getFullYear());renderLeaveTable()">초기화</button>
+        <button class="btn btn-ghost btn-sm" onclick="document.getElementById('leaveFilterEmp').value='';leaveYear=String(new Date().getFullYear());renderEmployeeList();renderLeaveTable()">초기화</button>
       </div>
     </div>
     <div class="scroll-x">
@@ -2171,9 +2171,9 @@ function exportLeaveExcel(){
   if(!_leaveCanExport()) return;
   const emps=[['이름','연락처','생년월일','입사일자','연차수량','근속연수','사용연차','잔여연차']];
   employees.forEach(e=>{
-    const used=getUsedLeave(e.id);
-    emps.push([e.name, e.phone?maskPhone(e.phone):'', e.birth?maskBirth(e.birth):'', normalizeToISO(e.joinDate), e.totalLeave,
-      calcTenure(e.joinDate), fmtLeaveDisplay(used,0,'_calc'), fmtLeaveDisplay(Math.max(0,e.totalLeave-used),0,'_calc')]);
+    const total=totalLeaveFor(e,thisYear()), used=getUsedLeave(e.id,thisYear());
+    emps.push([e.name, e.phone?maskPhone(e.phone):'', e.birth?maskBirth(e.birth):'', normalizeToISO(e.joinDate), total,
+      calcTenure(e.joinDate), fmtLeaveDisplay(used,0,'_calc'), fmtLeaveDisplay(Math.max(0,total-used),0,'_calc')]);
   });
   const recs=[['이름','날짜','일수','시간','사유']];
   [...leaveRecords].sort((a,b)=>String(b.date).localeCompare(String(a.date))).forEach(r=>{
@@ -2181,11 +2181,23 @@ function exportLeaveExcel(){
     const byHour=r.unit==='hour';
     recs.push([e.name, normalizeToISO(r.date), byHour?'':(r.days||0), byHour?(r.hours||0):'', r.reason||'']);
   });
+  const yearly=[['이름','년도','총연차','사용연차','잔여연차']];
+  employees.forEach(e=>{
+    const ys=new Set(leaveRecords.filter(r=>r.empId===e.id).map(r=>String(normalizeToISO(r.date)).slice(0,4)));
+    for(let y=Math.max(LEAVE_BASE_YEAR, Number(String(normalizeToISO(e.joinDate)).slice(0,4))||0); y<=Number(thisYear()); y++) ys.add(String(y));   // 사용 내역이 없는 해도 남김
+    ys.add(thisYear());
+    [...ys].sort().forEach(y=>{
+      const t=totalLeaveFor(e,y), u=getUsedLeave(e.id,y);
+      yearly.push([e.name, Number(y), t, fmtLeaveDisplay(u,0,'_calc'), fmtLeaveDisplay(Math.max(0,t-u),0,'_calc')]);
+    });
+  });
   const wb=XLSX.utils.book_new();
   const ws1=XLSX.utils.aoa_to_sheet(emps); ws1['!cols']=[12,16,14,14,10,10,12,12].map(wch=>({wch}));
   const ws2=XLSX.utils.aoa_to_sheet(recs); ws2['!cols']=[12,14,8,8,30].map(wch=>({wch}));
   XLSX.utils.book_append_sheet(wb, ws1, '직원정보');
   XLSX.utils.book_append_sheet(wb, ws2, '연차사용내역');
+  const ws3=XLSX.utils.aoa_to_sheet(yearly); ws3['!cols']=[12,8,10,12,12].map(wch=>({wch}));
+  XLSX.utils.book_append_sheet(wb, ws3, '년도별현황');
   const d=new Date(), p=n=>String(n).padStart(2,'0');
   XLSX.writeFile(wb, `연월차관리_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}.xlsx`);
   toast(`📤 직원 ${emps.length-1}명, 연차 내역 ${recs.length-1}건을 내려받았습니다`);
@@ -2279,7 +2291,7 @@ function parseLeaveSheets(sheets, sheetNames){
         const birth=birthCol?normalizeDate(r[birthCol]):'';
         const joinDate=normalizeDate(r[joinCol]);
         const totalLeave=leaveCol?(parseFloat(String(r[leaveCol]).replace(/[일,]/g,''))||calcDefaultLeave(joinDate)):calcDefaultLeave(joinDate);
-        employees.push({id:empIdSeq++,name,phone,birth,joinDate,totalLeave});
+        employees.push({id:empIdSeq++,name,phone,birth,joinDate,totalLeave,totalYear:new Date().getFullYear()});
         addedEmp++;
       });
     } else if(recNameCol && recDateCol){
@@ -2354,7 +2366,9 @@ function calcTenure(joinDate){
 }
 
 function calcDefaultLeave(joinDate){
-  const tenure=Math.floor(calcTenure(joinDate));
+  return leaveByTenure(Math.floor(calcTenure(joinDate)));
+}
+function leaveByTenure(tenure){
   if(tenure<1) return 11;
   if(tenure<3) return 15;
   if(tenure<5) return 16;
@@ -2373,7 +2387,7 @@ function confirmAddEmployee(){
   if(!name){toast('⚠️ 이름을 입력해주세요');return;}
   if(!joinDate){toast('⚠️ 입사일자를 입력해주세요');return;}
   const totalLeave=totalInput?parseFloat(totalInput):calcDefaultLeave(joinDate);
-  employees.push({id:empIdSeq++,name,phone,birth,joinDate,totalLeave});
+  employees.push({id:empIdSeq++,name,phone,birth,joinDate,totalLeave,totalYear:new Date().getFullYear()});
   ['empName','empPhone','empBirth','empJoinDate','empLeaveTotal'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
   document.getElementById('leaveAddForm').style.display='none';
   saveLeaveData();
@@ -2392,10 +2406,43 @@ function deleteEmployee(id){
   renderLeaveTable();
 }
 
-// 사용 연차 합산 (시간은 일수로 환산해서 합산)
-function getUsedLeave(empId){
+// ── 년도별 연차 (1월 1일 기준) ──
+//  총연차: 직접 지정한 년도값(yearTotals) → 등록해 둔 년도의 연차수량(totalLeave) → 그 외 년도는 1월 1일 근속으로 자동 계산.
+//  해가 바뀌어도 저장값을 고쳐 쓰지 않고 볼 때 계산하므로 지난 년도 기록이 그대로 남는다.
+const LEAVE_BASE_YEAR = 2026;   // 년도 표시가 없는 기존 직원의 연차수량이 가리키는 해
+function thisYear(){ return String(new Date().getFullYear()); }
+function viewYear(){ return (typeof leaveYear==='string' && leaveYear!=='all') ? leaveYear : thisYear(); }
+function tenureAtJan1(joinDate, year){
+  const [y,m,d]=String(normalizeToISO(joinDate)).split('-').map(Number);
+  if(!y) return 0;
+  return Number(year)-y-((m>1||d>1)?1:0);
+}
+function totalLeaveFor(emp, year){
+  const set=emp.yearTotals && emp.yearTotals[year];
+  if(set!=null) return set;
+  if(Number(year)===(emp.totalYear||LEAVE_BASE_YEAR)) return emp.totalLeave;
+  if(Number(String(normalizeToISO(emp.joinDate)).slice(0,4))>Number(year)) return 0;   // 입사 전
+  return leaveByTenure(tenureAtJan1(emp.joinDate, year));
+}
+function editYearTotal(empId){
+  if(!_leaveCanExport()){ toast('⚠️ 인사관리 수정 권한이 있는 계정만 바꿀 수 있습니다'); return; }
+  const emp=employees.find(e=>e.id===empId); if(!emp) return;
+  const y=viewYear();
+  const v=prompt(`${emp.name} — ${y}년 총 연차(일)\n비워 두면 자동 계산으로 돌아갑니다.`, totalLeaveFor(emp,y));
+  if(v===null) return;
+  const n=parseFloat(v);
+  if(v.trim()!=='' && !(n>=0 && n<=60)){ toast('⚠️ 0~60 사이 숫자를 입력해주세요'); return; }
+  const map={...(emp.yearTotals||{})};
+  if(v.trim()===''){ delete map[y]; }
+  else map[y]=n;
+  emp.yearTotals=map;
+  saveLeaveData(); renderEmployeeList(); renderLeaveTable();
+}
+
+// 사용 연차 합산 — year 를 주면 그 해 사용분만 (시간은 일수로 환산해서 합산)
+function getUsedLeave(empId, year){
   // 모든 사용량을 시간으로 통일 후 일수로 반환 (1일=8시간, 정밀 계산)
-  const totalHours = leaveRecords.filter(r=>r.empId===empId).reduce((s,r)=>{
+  const totalHours = leaveRecords.filter(r=>r.empId===empId && (!year || String(normalizeToISO(r.date)).slice(0,4)===String(year))).reduce((s,r)=>{
     if(r.unit==='hour') return s + (r.hours||0);
     return s + (r.days||0) * WORK_HOURS_PER_DAY;
   },0);
@@ -2428,9 +2475,10 @@ function renderEmployeeList(){
     return;
   }
   el.innerHTML=employees.map(emp=>{
-    const used=getUsedLeave(emp.id);
-    const remain=Math.max(0,emp.totalLeave-used);
-    const pct=emp.totalLeave>0?Math.min(100,(used/emp.totalLeave)*100):0;
+    const yr=viewYear(), total=totalLeaveFor(emp,yr);
+    const used=getUsedLeave(emp.id,yr);
+    const remain=Math.max(0,total-used);
+    const pct=total>0?Math.min(100,(used/total)*100):0;
     const tenure=calcTenure(emp.joinDate);
     const barColor=remain>5?'var(--green)':remain>2?'var(--yellow)':'var(--red)';
     return `<div class="card" style="padding:16px 18px">
@@ -2448,7 +2496,7 @@ function renderEmployeeList(){
         <div style="color:var(--text3)">생년월일 <span style="color:var(--text);font-weight:600">${maskBirth(emp.birth)}</span></div>
         <div style="color:var(--text3)">입사일 <span style="color:var(--text);font-weight:600">${normalizeToISO(emp.joinDate)}</span></div>
         <div style="color:var(--text3)">근속연수 <span style="color:var(--blue);font-weight:700">${tenure}년</span></div>
-        <div style="color:var(--text3)">총 연차 <span style="color:var(--text);font-weight:600">${emp.totalLeave}일</span></div>
+        <div style="color:var(--text3)">${yr}년 총 연차 <span style="color:var(--text);font-weight:600">${total}일</span> <button onclick="editYearTotal(${emp.id})" title="${yr}년 총 연차 바꾸기" style="border:none;background:transparent;cursor:pointer;color:var(--text4);font-size:12px;padding:0 3px">✎</button></div>
       </div>
       <div style="margin-bottom:6px">
         <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:5px">
@@ -2506,9 +2554,10 @@ function addLeaveRecord(){
     displayStr=fmtLeaveDisplay(days,0,'day');
   }
 
-  const currentUsed=getUsedLeave(empId);
-  if(currentUsed+usedDays>emp.totalLeave){
-    toast(`⚠️ 잔여 연차(${(emp.totalLeave-currentUsed).toFixed(2)}일)를 초과합니다`);return;
+  const yr=date.slice(0,4), total=totalLeaveFor(emp,yr);
+  const currentUsed=getUsedLeave(empId,yr);
+  if(currentUsed+usedDays>total){
+    toast(`⚠️ ${yr}년 잔여 연차(${(total-currentUsed).toFixed(2)}일)를 초과합니다`);return;
   }
 
   leaveRecords.push({id:leaveIdSeq++,empId,date,days,hours,unit:leaveUnit,reason,displayStr});
@@ -2517,7 +2566,7 @@ function addLeaveRecord(){
   const conv=document.getElementById('leaveHourConvert');if(conv)conv.textContent='';
   saveLeaveData();
   renderEmployeeList();
-  if(leaveYear!=='all') leaveYear=date.slice(0,4);
+  if(leaveYear!=='all'){ leaveYear=date.slice(0,4); renderEmployeeList(); }
   renderLeaveTable();
   toast(`✅ ${emp.name} — ${displayStr} 연차 등록 완료`);
 }
@@ -2548,9 +2597,10 @@ function saveLeaveEdit(id){
   // 새 사용량(일 환산)과, 이 내역을 제외한 기존 사용량으로 잔여 초과 검증
   const newUsedDays = unit==='hour' ? amt/WORK_HOURS_PER_DAY : amt;
   const oldUsedDays = r.unit==='hour' ? (r.hours||0)/WORK_HOURS_PER_DAY : (r.days||0);
-  const usedExcl = getUsedLeave(r.empId) - oldUsedDays;
-  if(usedExcl + newUsedDays > emp.totalLeave){
-    toast(`⚠️ 잔여 연차(${(emp.totalLeave-usedExcl).toFixed(2)}일)를 초과합니다`);return;
+  const yr = date.slice(0,4), total = totalLeaveFor(emp,yr);
+  const usedExcl = getUsedLeave(r.empId,yr) - (String(normalizeToISO(r.date)).slice(0,4)===yr ? oldUsedDays : 0);
+  if(usedExcl + newUsedDays > total){
+    toast(`⚠️ ${yr}년 잔여 연차(${(total-usedExcl).toFixed(2)}일)를 초과합니다`);return;
   }
   // 적용
   if(unit==='hour'){ r.unit='hour'; r.days=0; r.hours=amt; r.displayStr=fmtLeaveDisplay(0,amt,'hour'); }
@@ -2563,6 +2613,14 @@ function saveLeaveEdit(id){
   renderLeaveTable();
   toast(`✅ ${emp.name} — ${r.displayStr} (으)로 수정 완료`);
 }
+
+// 화면을 켜 둔 채 해가 바뀌면 새 해 기준으로 다시 그림
+let _leaveCurYear = String(new Date().getFullYear());
+setInterval(()=>{
+  const y=thisYear(); if(y===_leaveCurYear) return;
+  if(leaveYear===_leaveCurYear) leaveYear=y;
+  _leaveCurYear=y; leaveEditId=null; renderEmployeeList(); renderLeaveTable();
+}, 60*1000);
 
 // 연월차 테이블 정렬 상태 (기본: 사용 날짜 내림차순)
 let leaveSort = { key:'date', dir:'desc' };
@@ -2581,6 +2639,7 @@ function renderLeaveTable(){
   const ySel=document.getElementById('leaveFilterYear');
   if(ySel){
     const years=new Set(leaveRecords.map(yearOf).filter(y=>/^\d{4}$/.test(y)));
+    for(let y=LEAVE_BASE_YEAR; y<=new Date().getFullYear(); y++) years.add(String(y));
     years.add(String(new Date().getFullYear()));
     if(leaveYear!=='all') years.add(leaveYear);
     ySel.innerHTML=[...years].sort().reverse().map(y=>`<option value="${y}">${y}년</option>`).join('')+'<option value="all">전체 년도</option>';
@@ -2601,8 +2660,8 @@ function renderLeaveTable(){
   const rows=records.map(r=>{
     const emp=employees.find(e=>e.id===r.empId);
     if(!emp)return null;
-    const used=getUsedLeave(emp.id);
-    const remain=Math.max(0,emp.totalLeave-used);
+    const ry=String(normalizeToISO(r.date)).slice(0,4);
+    const remain=Math.max(0,totalLeaveFor(emp,ry)-getUsedLeave(emp.id,ry));
     const remainTotalH = Math.round(remain * WORK_HOURS_PER_DAY * 10) / 10;
     const remainD = Math.floor(remainTotalH / WORK_HOURS_PER_DAY);
     const remainRH = Math.round(remainTotalH % WORK_HOURS_PER_DAY);
