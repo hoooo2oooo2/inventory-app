@@ -1486,6 +1486,7 @@ html.mob-native .sim-in{font-size:16px;height:46px;}
 #rpage-prodno .pn-mini{min-width:130px;max-width:170px;}
 #rpage-prodno .pn-cnt{font-size:11px;font-weight:500;color:var(--tx2);}
 #rpage-prodno .pn-hint{font-size:11px;color:var(--tx2);margin-bottom:8px;}
+#rpage-prodno .pn-hitbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px;padding:6px 10px;border:0.5px solid var(--pr);border-radius:8px;font-size:12px;color:var(--tx);}
 #rpage-prodno .pn-filt{font-size:11.5px;color:var(--tx2);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 #rpage-prodno .pn-filt b{color:var(--tx);}
 #rpage-prodno .pn-tbwrap{flex:1;overflow-x:auto;border:0.5px solid var(--bd);border-radius:10px;}
@@ -1518,7 +1519,7 @@ html.mob-native .sim-in{font-size:16px;height:46px;}
 #rpage-prodno .pn-edit:hover{border-color:var(--pr);color:var(--pr);}
 #rpage-prodno .pn-nameedit{display:inline-flex;align-items:center;gap:6px;}
 #rpage-prodno .pn-namein{font-size:15px;font-weight:700;padding:5px 10px;border:1px solid var(--pr);border-radius:8px;background:var(--bg);color:var(--tx);min-width:260px;outline:none;}
-@media(max-width:1360px){#rpage-prodno .pn-two{grid-template-columns:1fr;}}
+@media(max-width:1500px){#rpage-prodno .pn-two{grid-template-columns:1fr;}}
 /* 엑셀 저장 범위 선택 창 (body에 붙으므로 #rpage-prodno 밖) */
 .pn-modal{position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;}
 .pn-mbox{background:var(--bg);color:var(--tx);border:0.5px solid var(--bd);border-radius:14px;width:min(720px,100%);max-height:calc(100vh - 40px);display:flex;flex-direction:column;padding:16px 18px;box-shadow:0 12px 40px rgba(0,0,0,.3);}
@@ -26207,7 +26208,7 @@ function setRevCh(btn, ch){
 //  · 모음전 = 같은 상품번호에서 서로 다른 제품(모델명)이 2종 이상 판매된 이력이 있는 상품번호
 const _PN_COLORS=['#3182F6','#10B981','#F59E0B','#EC4899','#8B5CF6','#06B6D4','#EF4444'];
 const _PN_ETC='#94A3B8';
-let _pn={ch:'ALL',per:'30',from:'',to:'',q:'',type:'all',sort:'qty',sel:null,prod:null,gran:'auto',listN:100,ps:10,pPage:0,oPage:0,pq:'',editName:false};
+let _pn={ch:'ALL',per:'30',from:'',to:'',q:'',hitOff:false,type:'all',sort:'qty',sel:null,prod:null,gran:'auto',listN:100,ps:10,pPage:0,oPage:0,pq:'',editName:false};
 let _pnCache=null, _pnTok=0, _pnCharts={}, _pnView=null, _pnSrchT=null;
 let _pnNames={};   // 상품번호 이름 { '판매처|상품번호': '이름' } — cloudKv 'prodno_names'
 const _pnNm=k=>_pnNames[k]||'';
@@ -26253,6 +26254,10 @@ function _pnBuild(){
   _pnCache={src:_revData,len:_revData.length,rows,byKey,keyModels,chCnt,skipped,maxIso,minIso};
   return _pnCache;
 }
+// 검색어에 걸리는 판매 행(제품명·코드) — 검색 중에는 상세(현황·흐름·주문)를 이 행들로 좁힌다
+const _PN_HIT='__hit__';   // 목록 맨 위 '검색 제품 합계'(여러 상품번호를 합친 보기)의 선택 키
+const _pnQ=()=>_pn.q.trim().toLowerCase();
+const _pnHit=(r,q)=>String(r.name).toLowerCase().includes(q)||String(r.code).toLowerCase().includes(q);
 // guard=true: 직전 비교 기간이 데이터 시작일보다 앞서면(= 그 기간 데이터가 없거나 일부뿐) 비교를 끈다 — 없는 데이터를 '신규·증가'로 오해하지 않도록
 function _pnRange(c,guard=true){
   const tn=_pnDay(c.maxIso);
@@ -26311,8 +26316,8 @@ function _pnAggregate(c,rg){
     const inCur=r.iso>=cf&&r.iso<=ct, inPrev=!!pf&&r.iso>=pf&&r.iso<=pt;
     if(!inCur&&!inPrev) continue;
     let a=by.get(r.k);
-    if(!a){ a={k:r.k,ch:r.ch,no:r.no,q:0,sale:0,orders:new Set(),models:new Map(),pq:0,psale:0}; by.set(r.k,a); }
-    if(inCur){ a.q+=r.q; a.sale+=r.sale; a.orders.add(r.ord); a.models.set(r.name,(a.models.get(r.name)||0)+r.q); tot.q+=r.q; tot.sale+=r.sale; tot.orders.add(r.ch+'|'+r.ord); }
+    if(!a){ a={k:r.k,ch:r.ch,no:r.no,q:0,sale:0,orders:new Set(),models:new Map(),codes:new Set(),pq:0,psale:0}; by.set(r.k,a); }
+    if(inCur){ a.q+=r.q; a.sale+=r.sale; a.orders.add(r.ord); a.models.set(r.name,(a.models.get(r.name)||0)+r.q); if(r.code) a.codes.add(String(r.code)); tot.q+=r.q; tot.sale+=r.sale; tot.orders.add(r.ch+'|'+r.ord); }
     else { a.pq+=r.q; a.psale+=r.sale; tot.pq+=r.q; tot.psale+=r.sale; }
   }
   by.forEach(a=>{ a.nOrd=a.orders.size; a.bundle=(c.keyModels.get(a.k)||new Set()).size>=2; let top='',tq=-1; a.models.forEach((q,n)=>{ if(q>tq){ tq=q; top=n; } }); a.top=top; });
@@ -26366,29 +26371,52 @@ function _pnDraw(){
     if(a.q<=0 && !(a.pq>0)) return false;
     if(_pn.type==='bundle' && !a.bundle) return false;
     if(_pn.type==='single' && a.bundle) return false;
-    if(q){ if(!(a.no.toLowerCase().includes(q) || _pnNm(a.k).toLowerCase().includes(q) || [...a.models.keys()].some(n=>n.toLowerCase().includes(q)))) return false; }
+    if(q){ if(!(a.no.toLowerCase().includes(q) || _pnNm(a.k).toLowerCase().includes(q) || [...a.models.keys()].some(n=>n.toLowerCase().includes(q)) || [...a.codes].some(x=>x.toLowerCase().includes(q)))) return false; }
     return true;
   });
   const pctOf=a=>a.pq>0?(a.q-a.pq)/a.pq:(a.q>0?(hasPrev?9.99:0):0);
   const sorters={qty:(a,b)=>b.q-a.q||b.sale-a.sale, sale:(a,b)=>b.sale-a.sale||b.q-a.q, chg:(a,b)=>pctOf(b)-pctOf(a)||b.q-a.q, drop:(a,b)=>pctOf(a)-pctOf(b)||b.pq-a.pq};
   list.sort(sorters[_pn.sort]||sorters.qty);
   if((_pn.sort==='chg'||_pn.sort==='drop') && !hasPrev) list.sort(sorters.qty);
-  _pnView={rg,hasPrev,list,by,tot,c};
-  if(!_pn.sel || !by.has(_pn.sel)) _pn.sel = list.length?list[0].k:null;
+  // 검색어에 맞는 제품의 상품번호별 수량·합계
+  const hitKeys=[], hit={q:0,sale:0,pq:0};
+  if(q){
+    const cf=_pnIso(rg.from), ct=_pnIso(rg.to), pf=rg.prev?_pnIso(rg.prev.from):'', pt=rg.prev?_pnIso(rg.prev.to):'';
+    list.forEach(a=>{
+      let n=0, found=false;
+      (c.byKey.get(a.k)||[]).forEach(r=>{
+        const inCur=r.iso>=cf&&r.iso<=ct, inPrev=!!pf&&r.iso>=pf&&r.iso<=pt;
+        if((!inCur&&!inPrev)||!_pnHit(r,q)) return;
+        found=true;
+        if(inCur){ n+=r.q; hit.q+=r.q; hit.sale+=r.sale; } else hit.pq+=r.q;
+      });
+      a.hitQ=found?n:null;
+      if(found) hitKeys.push(a.k);
+    });
+  }
+  const hasSum=hitKeys.length>=2;
+  _pnView={rg,hasPrev,list,by,tot,c,hitKeys};
+  if(!(_pn.sel===_PN_HIT?hasSum:(_pn.sel&&by.has(_pn.sel)))) _pn.sel = hasSum?_PN_HIT:(list.length?list[0].k:null);
 
   const mx=Math.max(1,...list.map(a=>a.q));
   const head=`<div class="pn-row pn-th"><div class="pn-rk">#</div><div>상품번호 · 대표 제품</div><div class="pn-num">수량</div><div class="pn-num">매출</div><div class="pn-num">${hasPrev?'전기간 대비':'—'}</div></div>`;
   const shown=list.slice(0,_pn.listN);
   document.getElementById('pnList').innerHTML = !list.length
     ? '<div class="pn-empty">조건에 맞는 상품번호가 없어요.<br>판매처·기간·검색어를 바꿔 보세요.</div>'
-    : head+shown.map((a,i)=>{
+    : head+(hasSum?(()=>{ const ch=_pnChg(hit.q,hit.pq,hasPrev);
+        return `<div class="pn-row ${_pn.sel===_PN_HIT?'sel':''}" data-k="${_PN_HIT}" onclick="pnSelect(this.dataset.k)">
+          <div class="pn-rk">🔎</div>
+          <div style="min-width:0;"><div class="pn-no">검색 제품 합계</div><div class="pn-nm">상품번호 ${_pnN(hitKeys.length)}개의 '${escAttr(_pn.q.trim())}' 제품</div></div>
+          <div class="pn-num"><b>${_pnN(hit.q)}</b></div>
+          <div class="pn-num">${_pnWonS(hit.sale)}</div>
+          <div class="pn-num ${ch.cls}">${ch.txt}</div></div>`; })():'')+shown.map((a,i)=>{
         const ch=_pnChg(a.q,a.pq,hasPrev);
         const extra=a.models.size>1?` 외 ${a.models.size-1}종`:'';
         const nm=_pnNm(a.k);
         return `<div class="pn-row ${a.k===_pn.sel?'sel':''}" data-k="${escAttr(a.k)}" onclick="pnSelect(this.dataset.k)">
           <div class="pn-rk">${i+1}</div>
           <div style="min-width:0;"><div class="pn-no">${escAttr(nm||a.no)} ${_pn.ch==='ALL'?`<span class="pn-tag ch">${escAttr(a.ch)}</span>`:''}${a.bundle?'<span class="pn-tag bd">모음전</span>':''}${(hasPrev&&a.pq===0&&a.q>0)?'<span class="pn-tag new">신규</span>':''}</div>
-            <div class="pn-nm" title="${escAttr((nm?a.no+' · ':'')+a.top)}">${nm?escAttr(a.no)+' · ':''}${escAttr(a.top||'(제품 미상)')}${extra}</div>
+            <div class="pn-nm" title="${escAttr((nm?a.no+' · ':'')+a.top)}">${q&&a.hitQ!=null?`<b>🔎 ${_pnN(a.hitQ)}개</b> · `:''}${nm?escAttr(a.no)+' · ':''}${escAttr(a.top||'(제품 미상)')}${extra}</div>
             <div class="pn-bar"><i style="width:${(a.q/mx*100).toFixed(1)}%"></i></div></div>
           <div class="pn-num"><b>${_pnN(a.q)}</b></div>
           <div class="pn-num">${_pnWonS(a.sale)}</div>
@@ -26420,11 +26448,16 @@ function _pnFlowOf(p,hasPrev){
 function _pnDrawDetail(){
   const box=document.getElementById('pnDetail');
   Object.values(_pnCharts).forEach(ch=>{ try{ ch.destroy(); }catch(e){} }); _pnCharts={};
-  const v=_pnView; const a=v&&_pn.sel?v.by.get(_pn.sel):null;
-  if(!a){ if(v) v.detail=null; box.innerHTML='<div class="pn-card"><div class="pn-empty">왼쪽 목록에서 상품번호를 선택하면<br>제품별 판매량·흐름·주문 리스트가 보고서 형태로 표시됩니다.</div></div>'; return; }
+  const v=_pnView; const isSum=!!v&&_pn.sel===_PN_HIT&&v.hitKeys.length>=2;
+  const base=v&&_pn.sel&&!isSum?v.by.get(_pn.sel):null;
+  if(!base&&!isSum){ if(v) v.detail=null; box.innerHTML='<div class="pn-card"><div class="pn-empty">왼쪽 목록에서 상품번호를 선택하면<br>제품별 판매량·흐름·주문 리스트가 보고서 형태로 표시됩니다.</div></div>'; return; }
   const {rg,hasPrev,c}=v;
-  const rows=c.byKey.get(a.k)||[];
   const cf=_pnIso(rg.from), ct=_pnIso(rg.to), pf=rg.prev?_pnIso(rg.prev.from):'', pt=rg.prev?_pnIso(rg.prev.to):'';
+  const allRows=isSum?v.hitKeys.flatMap(k=>c.byKey.get(k)||[]):(c.byKey.get(base.k)||[]);
+  // 검색어가 제품에 걸리면 그 제품만 집계(상품번호·이름으로만 찾은 경우는 전체 제품 그대로)
+  const q=_pnQ(), hasHit=!!q&&allRows.some(r=>_pnHit(r,q)&&((r.iso>=cf&&r.iso<=ct)||(!!pf&&r.iso>=pf&&r.iso<=pt)));
+  const filtering=hasHit&&(isSum||!_pn.hitOff);
+  const rows=filtering?allRows.filter(r=>_pnHit(r,q)):allRows;
   const gran=_pn.gran==='auto'?(rg.len<=62?'day':rg.len<=240?'week':'month'):_pn.gran;
   const bk=_pnBuckets(rg,gran), mid=_pnIso(rg.from+Math.floor(rg.len/2));
   const pm=new Map(); const cur=[];
@@ -26436,6 +26469,15 @@ function _pnDrawDetail(){
     else { p.pq+=r.q; p.psale+=r.sale; }
   });
   const prods=[...pm.values()].sort((x,y)=>y.q-x.q||y.pq-x.pq);
+  // 화면에 쓰는 합계 — 검색 제품만 보는 중이면 그 행들로 다시 계산
+  let a=base;
+  if(filtering){
+    a={k:isSum?_PN_HIT:base.k,ch:isSum?'':base.ch,no:isSum?'':base.no,bundle:!isSum&&base.bundle,
+      q:prods.reduce((s,p)=>s+p.q,0),sale:prods.reduce((s,p)=>s+p.sale,0),pq:prods.reduce((s,p)=>s+p.pq,0),psale:prods.reduce((s,p)=>s+p.psale,0),
+      nOrd:new Set(cur.map(r=>r.ch+'|'+r.ord)).size};
+  }
+  const sumChs=isSum?[...new Set(cur.map(r=>r.ch))]:[];
+  const hitBar=!hasHit?'':`<div class="pn-hitbar"><span>${filtering?`🔎 <b>'${escAttr(_pn.q.trim())}'</b> 검색 제품만 표시 중`:`상품번호의 전체 제품을 표시 중`}</span>${isSum?'':`<button class="btn btn-sm" onclick="pnToggleHit()">${filtering?'상품번호 전체 제품 보기':'검색 제품만 보기'}</button>`}</div>`;
   prods.forEach((p,i)=>{ p.color=i<_PN_COLORS.length?_PN_COLORS[i]:_PN_ETC; });
   const soldProds=prods.filter(p=>p.q>0);
   if(_pn.prod && !pm.has(_pn.prod)) _pn.prod=null;
@@ -26453,15 +26495,17 @@ function _pnDrawDetail(){
   const mk=(l,val,s)=>`<div class="pn-mk"><div class="l">${l}</div><div class="v">${val}</div><div class="s">${s||''}</div></div>`;
   const chS=(x,y)=>{ const h=_pnChg(x,y,hasPrev); return hasPrev?`<span class="${h.cls}">${h.txt}</span>`:''; };
   const granBtn=(g,l)=>`<button class="rfbtn ${gran===g?'active':''}" onclick="pnSetGran('${jsAttr(g)}')">${l}</button>`;
-  const nm=_pnNm(a.k), canEdit=_pnCanEdit();
-  const nameHtml=_pn.editName
+  const nm=isSum?'':_pnNm(a.k), canEdit=_pnCanEdit();
+  const nameHtml=isSum
+    ? `<span>🔎 '${escAttr(_pn.q.trim())}' 검색 제품 합계</span>`
+    : _pn.editName
     ? `<span class="pn-nameedit"><input id="pnNameIn" class="pn-namein" maxlength="40" value="${escAttr(nm)}" placeholder="예) 정원등 모음전" onkeydown="if(event.key==='Enter')pnSaveName();else if(event.key==='Escape')pnCancelName();"><button class="btn btn-sm" style="background:var(--pr);color:#fff;border:none;" onclick="pnSaveName()">저장</button><button class="btn btn-sm" onclick="pnCancelName()">취소</button></span>`
     : `<span>${escAttr(nm||('상품번호 '+a.no))}</span>${canEdit?`<button class="pn-edit" onclick="pnEditName()" title="이 상품번호의 이름을 정합니다(예: 정원등 모음전). 목록·검색에 쓰입니다.">✏️ ${nm?'이름 수정':'이름 붙이기'}</button>`:''}`;
 
   box.innerHTML=`
     <div class="pn-card">
-      <div class="pn-dh">${nameHtml}<span class="pn-tag ch">${escAttr(a.ch)}</span>${a.bundle?'<span class="pn-tag bd">모음전 · 제품 '+(c.keyModels.get(a.k)||new Set()).size+'종</span>':'<span class="pn-tag ch">단일 상품</span>'}</div>
-      <div class="pn-dsub">${nm?'상품번호 '+escAttr(a.no)+' · ':''}${cf} ~ ${ct} (${rg.len}일)</div>
+      <div class="pn-dh">${nameHtml}<span class="pn-tag ch">${isSum?escAttr(sumChs.length===1?sumChs[0]:'판매처 '+sumChs.length+'곳'):escAttr(a.ch)}</span>${isSum?'<span class="pn-tag ch">상품번호 '+v.hitKeys.length+'개</span>':a.bundle?'<span class="pn-tag bd">모음전 · 제품 '+(c.keyModels.get(a.k)||new Set()).size+'종</span>':'<span class="pn-tag ch">단일 상품</span>'}</div>
+      <div class="pn-dsub">${nm?'상품번호 '+escAttr(a.no)+' · ':''}${cf} ~ ${ct} (${rg.len}일)</div>${hitBar}
       <div style="font-size:13px;line-height:1.7;margin:10px 0 12px;color:var(--tx);">${sum}</div>
       <div class="pn-miniKpi">
         ${mk('판매수량',_pnN(a.q)+'개',chS(a.q,a.pq))}
@@ -26491,7 +26535,7 @@ function _pnDrawDetail(){
         <div id="pnOrdBody"></div>
       </div>
     </div>`;
-  _pnView.detail={a,prods,soldProds,cur,bk,gran,hasPrev,totSer};
+  _pnView.detail={a,prods,soldProds,cur,bk,gran,hasPrev,totSer,totLbl:filtering?'검색 제품 합계':'상품번호 전체'};
   _pnRenderProds(); _pnRenderOrds(); _pnDrawChart();
   if(_pn.editName){ const i=document.getElementById('pnNameIn'); if(i){ i.focus(); i.select(); } }
 }
@@ -26519,7 +26563,7 @@ function _pnRenderProds(){
 function _pnRenderOrds(){
   const d=_pnView&&_pnView.detail, el=document.getElementById('pnOrdBody'); if(!el||!d) return;
   const m=new Map();
-  d.cur.forEach(r=>{ if(_pn.prod&&r.name!==_pn.prod) return; let o=m.get(r.ord); if(!o){ o={iso:r.iso,ch:r.ch,ord:r.ord,items:new Map(),q:0,rq:0,sale:0}; m.set(r.ord,o); } o.items.set(r.name,(o.items.get(r.name)||0)+r.q); o.q+=r.q; o.rq+=r.rq; o.sale+=r.sale; });
+  d.cur.forEach(r=>{ if(_pn.prod&&r.name!==_pn.prod) return; const ok=r.ch+'|'+r.ord; let o=m.get(ok); if(!o){ o={iso:r.iso,ch:r.ch,ord:r.ord,items:new Map(),q:0,rq:0,sale:0}; m.set(ok,o); } o.items.set(r.name,(o.items.get(r.name)||0)+r.q); o.q+=r.q; o.rq+=r.rq; o.sale+=r.sale; });
   const ords=[...m.values()].sort((x,y)=>x.iso<y.iso?1:x.iso>y.iso?-1:(x.ord<y.ord?1:-1));
   d.ords=ords;
   const ps=_pn.ps, pages=Math.max(1,Math.ceil(ords.length/ps)); if(_pn.oPage>=pages) _pn.oPage=pages-1; if(_pn.oPage<0) _pn.oPage=0;
@@ -26537,12 +26581,12 @@ function _pnDrawChart(){
   try{ _pnCharts.trend&&_pnCharts.trend.destroy(); }catch(e){}
   const sel=_pn.prod?d.prods.find(p=>p.name===_pn.prod):null;
   const tt=document.getElementById('pnChartTt');
-  if(tt) tt.innerHTML=sel?`📈 판매 흐름 <span class="pn-selchip" style="background:${sel.color}"></span><b>${escAttr(sel.name)}</b> <span class="pn-cnt">선택한 제품 (점선 = 상품번호 전체)</span>`:`📈 판매 흐름 <span class="pn-cnt">제품별 수량(쌓은 막대) — 아래에서 제품을 누르면 그 제품만 표시</span>`;
+  if(tt) tt.innerHTML=sel?`📈 판매 흐름 <span class="pn-selchip" style="background:${sel.color}"></span><b>${escAttr(sel.name)}</b> <span class="pn-cnt">선택한 제품 (점선 = ${d.totLbl})</span>`:`📈 판매 흐름 <span class="pn-cnt">제품별 수량(쌓은 막대) — 아래에서 제품을 누르면 그 제품만 표시</span>`;
   const bk=d.bk; let ds, stacked=true;
   if(sel){
     stacked=false;
     ds=[{type:'bar',label:sel.name,data:sel.ser,backgroundColor:sel.color,borderRadius:3,order:2},
-        {type:'line',label:'상품번호 전체',data:d.totSer,borderColor:'#94A3B8',borderDash:[4,3],borderWidth:1.6,pointRadius:0,tension:.25,order:1}];
+        {type:'line',label:d.totLbl,data:d.totSer,borderColor:'#94A3B8',borderDash:[4,3],borderWidth:1.6,pointRadius:0,tension:.25,order:1}];
   } else {
     const top6=d.soldProds.slice(0,6), rest=d.soldProds.slice(6);
     ds=top6.map(p=>({label:p.name,data:p.ser,backgroundColor:p.color,borderRadius:2,stack:'s'}));
@@ -26558,10 +26602,10 @@ function _pnDrawChart(){
 // ── 이름 붙이기 (cloudKv 'prodno_names' = { '판매처|상품번호': '이름' }) ──
 //  · 사용자가 저장 버튼을 눌렀을 때만 쓴다. 저장 직전에 최신본을 다시 읽어 그 상품번호 한 건만 바꿔 저장(다른 PC의 이름을 덮어쓰지 않음).
 //  · 최신본을 못 읽으면(오류) 저장하지 않는다. 판매 데이터(revenue)는 건드리지 않는다.
-function pnEditName(){ if(!_pnCanEdit()) return; _pn.editName=true; _pnDrawDetail(); }
+function pnEditName(){ if(!_pnCanEdit()||_pn.sel===_PN_HIT) return; _pn.editName=true; _pnDrawDetail(); }
 function pnCancelName(){ _pn.editName=false; _pnDrawDetail(); }
 async function pnSaveName(){
-  if(!_pnCanEdit()||!_pn.sel) return;
+  if(!_pnCanEdit()||!_pn.sel||_pn.sel===_PN_HIT) return;
   const k=_pn.sel, name=(document.getElementById('pnNameIn')?.value||'').trim().slice(0,40);
   try{
     const {data,error}=await sb.from('work_calendar').select('data').eq('person','__app__').eq('kind','prodno_names').maybeSingle();
@@ -26588,8 +26632,11 @@ function pnSetPeriod(p){
 function pnCustomChange(){ const f=document.getElementById('pnFrom')?.value, t=document.getElementById('pnTo')?.value; if(!f||!t) return; _pn.from=f; _pn.to=t; _pn.per='custom'; _pn.prod=null; _pn.pPage=0; _pn.oPage=0; _pn.gran='auto'; _pnPrepare(); }
 function pnSetType(t){ _pn.type=t; _pn.listN=100; _pnDraw(); }
 function pnSetSort(s){ _pn.sort=s; _pnDraw(); }
-function pnSearch(){ clearTimeout(_pnSrchT); _pnSrchT=setTimeout(()=>{ _pn.q=document.getElementById('pnSrch')?.value||''; _pn.listN=100; _pnDraw(); },180); }
-function pnSelect(k){ _pn.sel=k; _pn.prod=null; _pn.pPage=0; _pn.oPage=0; _pn.pq=''; _pn.editName=false; document.querySelectorAll('#pnList .pn-row[data-k]').forEach(e=>e.classList.toggle('sel',e.dataset.k===k)); _pnDrawDetail(); }
+function pnSearch(){ clearTimeout(_pnSrchT); _pnSrchT=setTimeout(()=>{ const v=document.getElementById('pnSrch')?.value||''; if(v===_pn.q) return; _pn.q=v; _pn.listN=100;
+  if(v.trim()||_pn.sel===_PN_HIT) _pn.sel=null;   // 새 검색어면 검색 결과의 첫 항목을 다시 고른다
+  _pn.hitOff=false; _pn.prod=null; _pn.pPage=0; _pn.oPage=0; _pn.pq=''; _pn.editName=false; _pnDraw(); },180); }
+function pnToggleHit(){ _pn.hitOff=!_pn.hitOff; _pn.prod=null; _pn.pPage=0; _pn.oPage=0; _pn.pq=''; _pnDrawDetail(); }
+function pnSelect(k){ _pn.sel=k; _pn.hitOff=false; _pn.prod=null; _pn.pPage=0; _pn.oPage=0; _pn.pq=''; _pn.editName=false; document.querySelectorAll('#pnList .pn-row[data-k]').forEach(e=>e.classList.toggle('sel',e.dataset.k===k)); _pnDrawDetail(); }
 function pnPickProd(n){ _pn.prod=(n&&_pn.prod!==n)?n:null; _pn.oPage=0; _pnRenderProds(); _pnRenderOrds(); _pnDrawChart(); }
 function pnProdSearch(v){ _pn.pq=v||''; _pn.pPage=0; _pnRenderProds(); }
 function pnSetPS(v){ _pn.ps=+v||10; _pn.pPage=0; _pn.oPage=0; _pnRenderProds(); _pnRenderOrds(); }
