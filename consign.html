@@ -588,6 +588,8 @@ const redrawList=()=>{$('#list').innerHTML=listHtml()};
 const reqIn=o=>`<input class="fee" style="width:100%;margin-top:6px" value="${E(o.req)}" placeholder="배송 요청사항 (선택)" onchange="setField('${o.id}','req',this.value.trim())">`;
 const itemLines=o=>o.items.map(i=>`<b>${E(i.productName)}</b> × ${i.qty}${i.productCode?` <code>${E(i.productCode)}</code> <button class="lnk" data-c="${E(i.productCode)}" onclick="copyText(this.dataset.c,this)">코드 복사</button>`:''}`).join('<br>');
 const who=o=>[o.customer,o.phone,o.addr].filter(Boolean).map(E).join(' · ');
+/* 처리할 주문에 붙이는 주문 등록일(목록의 날짜) · 며칠 지났는지. 주문완료 전까지는 날짜·달이 바뀌어도 남는다 */
+const waitDate=o=>{const n=Math.round((Date.parse(TODAY)-Date.parse(o.date))/864e5),d=new Date(o.date+'T00:00:00');if(isNaN(n))return'';return `<div class="desc" style="margin-bottom:2px">📅 주문 등록 <b>${+o.date.slice(5,7)}월 ${+o.date.slice(8)}일 (${'일월화수목금토'[d.getDay()]})</b> <span class="tag ${n>0?'t-bad':'t-ok'}">${n>0?n+'일 지남':n<0?'예정':'오늘'}</span></div>`};
 function workBox(vid){
   const v=vn(vid),name=v.name,all=ordersOf(vid,null);
   const w=all.filter(o=>statusOf(o)==='발주 대기');
@@ -600,7 +602,7 @@ function workBox(vid){
       actions=`<select class="pst" onchange="setCourse('${o.id}',this.value)">${opts([['0','비츠온 롯데택배'],['1','코스(우리가 받음)']],o.course?'1':'0')}</select>`+btn('✓ 주문완료',`markDone('${o.id}',true)`,'pri')}
     else if(name==='엠코니'){credit-=use;extra=`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">명세서 제품값 <input class="fee" type="number" value="${o.vatTotal}" onchange="setStatementCost('${o.id}',this.value)"> 택배비 <input class="fee" type="number" value="${o.shipping||''}" onchange="setFee('${o.id}',this.value)"><span>이체할 금액 <b>${won(payBase(o)-use)}</b>${use?` (환불 ${won(use)} 차감)`:''}</span></div>`;actions=btn('카톡 문구 복사',`copyKakao('${o.id}',this)`)+btn('✓ 주문완료',`markDone('${o.id}',true)`,'pri')}
     else{extra=name==='신광전기'?`<div class="desc">현장 결제 <b>${won(o.vatTotal)}</b></div>`:'';credit-=use;actions=btn('✓ 주문완료',`markDone('${o.id}',true)`,'pri')}
-    return `<div class="po"><div class="hd"><div>${itemLines(o)} ${st(s)}<div class="desc">${who(o)}</div>${extra}</div><div class="btns">${actions}</div></div>${name==='비츠온'&&!o.course?'':reqIn(o)}</div>`}).join('');
+    return `<div class="po"><div class="hd"><div>${waitDate(o)}${itemLines(o)} ${st(s)}<div class="desc">${who(o)}</div>${extra}</div><div class="btns">${actions}</div></div>${name==='비츠온'&&!o.course?'':reqIn(o)}</div>`}).join('');
   const title=name==='신광전기'?`🚗 사러 갈 물건 ${w.length}건 · 현장에서 결제할 금액 ${won(sum(w,o=>o.vatTotal))}`:`처리할 주문 ${w.length}건`;
   return banner+`<div class="card wrap" style="margin-bottom:12px;max-width:1040px"><h3>${title}${creditTag}</h3>${rows||'<div class="desc">처리할 주문이 없습니다.</div>'}</div>`;
 }
